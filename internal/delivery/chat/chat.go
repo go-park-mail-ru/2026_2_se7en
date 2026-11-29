@@ -293,11 +293,13 @@ func mapChatError(err error) *httperrors.HTTPError {
 		return httperrors.NewBadRequest("Invalid limit", []httperrors.ErrorDetail{{Field: "limit", Reason: "Limit must be >= 1"}})
 	case errors.Is(err, errInvalidChatType):
 		return httperrors.NewBadRequest("Invalid type", []httperrors.ErrorDetail{{Field: "type", Reason: "Invalid chat type"}})
-	case errors.Is(err, apperrors.ErrChatNotFound), errors.Is(err, apperrors.ErrChatMemberNotFound), errors.Is(err, apperrors.ErrUserNotFound):
+	case errors.Is(err, apperrors.ErrChatNotFound), errors.Is(err, apperrors.ErrChatMemberNotFound), errors.Is(err, apperrors.ErrUserNotFound), errors.Is(err, apperrors.ErrMessageNotFound):
 		return httperrors.NewNotFound("Resource not found")
 	case errors.Is(err, apperrors.ErrChatPermissionDenied):
 		return httperrors.NewForbidden("No permissions")
-	case errors.Is(err, apperrors.ErrInvalidChatOperation), errors.Is(err, apperrors.ErrMessageNotFound):
+	case errors.Is(err, apperrors.ErrMessageContentInvalid):
+		return httperrors.NewBadRequest("Invalid message content", []httperrors.ErrorDetail{{Field: "content", Reason: "Content must not be empty and must not exceed 4096 characters"}})
+	case errors.Is(err, apperrors.ErrInvalidChatOperation):
 		return httperrors.NewBadRequest("Validation failed", nil)
 	case errors.Is(err, apperrors.ErrChatMemberExists):
 		return httperrors.NewConflict("Resource already exists", nil)
@@ -311,9 +313,13 @@ func mapChatError(err error) *httperrors.HTTPError {
 func (d *ChatDeliveryImpl) broadcastChatActivity(ctx context.Context, chatID uuid.UUID) {
 	userIDs, err := d.chatUsecase.GetActiveMemberIDs(ctx, chatID)
 	if err != nil {
+		d.log.ErrorContext(ctx, "Broadcast chat activity failed", logger.Error(err))
 		return
 	}
-	d.broadcaster.BroadcastToUsers(userIDs, models.Event{Type: models.EventChatActivity, Payload: map[string]any{"chat_id": chatID}})
+	d.broadcaster.BroadcastToUsers(userIDs, models.Event{
+		Type:    models.EventChatActivity,
+		Payload: ChatActivityPayload{ChatID: chatID},
+	})
 }
 
 func (d *ChatDeliveryImpl) chatOnline(chat *models.Chat, peerID *uuid.UUID) *bool {

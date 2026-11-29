@@ -15,29 +15,33 @@ import (
 )
 
 type mockChatRepo struct {
-	items         []*models.ChatListItem
-	activeIDs     []uuid.UUID
-	detail        *models.ChatDetail
-	dialogStatus  models.DialogStatus
-	dialogID      uuid.UUID
-	members       []models.ChatMember
-	member        *models.ChatMember
-	messages      []models.Message
-	isMember      bool
-	readChanged   bool
-	messageExists bool
-	messageAuthor uuid.UUID
-	authorErr     error
-	detailErr     error
-	err           error
-	called        bool
-	listCalled    bool
-	userID        uuid.UUID
-	detailChatID  uuid.UUID
-	limit         int
-	chatType      string
-	readChatID    uuid.UUID
-	readMessageID uuid.UUID
+	items          []*models.ChatListItem
+	activeIDs      []uuid.UUID
+	detail         *models.ChatDetail
+	dialogStatus   models.DialogStatus
+	dialogID       uuid.UUID
+	members        []models.ChatMember
+	member         *models.ChatMember
+	messages       []models.Message
+	updatedMessage *models.Message
+	messageChanged bool
+	updateContent  string
+	deleteScope    string
+	isMember       bool
+	readChanged    bool
+	messageExists  bool
+	messageAuthor  uuid.UUID
+	authorErr      error
+	detailErr      error
+	err            error
+	called         bool
+	listCalled     bool
+	userID         uuid.UUID
+	detailChatID   uuid.UUID
+	limit          int
+	chatType       string
+	readChatID     uuid.UUID
+	readMessageID  uuid.UUID
 }
 
 func (m *mockChatRepo) IsMember(ctx context.Context, userID, chatID uuid.UUID) (*models.ChatMembership, error) {
@@ -136,6 +140,22 @@ func (m *mockChatRepo) CreateMessage(ctx context.Context, userID, chatID uuid.UU
 	} else {
 		return nil, m.err
 	}
+}
+
+func (m *mockChatRepo) UpdateMessage(_ context.Context, userID, chatID, messageID uuid.UUID, content string) (*models.Message, bool, error) {
+	m.called = true
+	m.userID = userID
+	m.detailChatID = chatID
+	m.updateContent = content
+	return m.updatedMessage, m.messageChanged, m.err
+}
+
+func (m *mockChatRepo) DeleteMessage(_ context.Context, userID, chatID, messageID uuid.UUID, scope string) (*models.Message, bool, error) {
+	m.called = true
+	m.userID = userID
+	m.detailChatID = chatID
+	m.deleteScope = scope
+	return m.updatedMessage, m.messageChanged, m.err
 }
 
 func (m *mockChatRepo) MarkMessageRead(ctx context.Context, userID, chatID, messageID uuid.UUID) (bool, error) {
@@ -281,6 +301,7 @@ func TestChatUsecase_GetListUserChats_Success(t *testing.T) {
 			},
 		},
 	}
+
 	uc := newTestChatUsecase(mockRepo)
 
 	items, err := uc.GetListUserChats(context.Background(), userID, 10, "dialog", nil, uuid.Nil)
@@ -296,6 +317,65 @@ func TestChatUsecase_GetListUserChats_Success(t *testing.T) {
 	}
 	if items[0].LastMessage.Content == nil || *items[0].LastMessage.Content != "Hello world" {
 		t.Errorf("unexpected message content")
+	}
+}
+
+func TestChatUsecase_UpdateMessageRejectsBlankAndOversizedContent(t *testing.T) {
+	for _, content := range []string{"", " \t\n ", strings.Repeat("я", 4097)} {
+		repo := &mockChatRepo{}
+		_, _, err := newTestChatUsecase(repo).UpdateMessage(context.Background(), uuid.New(), uuid.New(), uuid.New(), content)
+		if !errors.Is(err, apperrors.ErrMessageContentInvalid) || repo.called {
+			t.Fatalf("content length=%d err=%v repo called=%t", len(content), err, repo.called)
+		}
+	}
+}
+
+func TestChatUsecase_UpdateMessageAndDeleteScopesReachRepository(t *testing.T) {
+	userID, chatID, messageID := uuid.New(), uuid.New(), uuid.New()
+	repo := &mockChatRepo{
+		updatedMessage: &models.Message{ID: messageID, UserID: userID, ChatID: chatID},
+	}
+	uc := newTestChatUsecase(repo)
+
+	got, changed, err := uc.UpdateMessage(context.Background(), userID, chatID, messageID, "new text")
+	if err != nil || changed || got != repo.updatedMessage || repo.updateContent != "new text" {
+		t.Fatalf("message=%+v changed=%t err=%v content=%q", got, changed, err, repo.updateContent)
+	}
+
+	for _, scope := range []string{models.MessageDeleteScopeMe, models.MessageDeleteScopeEveryone} {
+		repo.called = false
+		if _, _, err := uc.DeleteMessage(context.Background(), userID, chatID, messageID, scope); err != nil || !repo.called || repo.deleteScope != scope {
+			t.Fatalf("scope=%q err=%v repo called=%t forwarded=%q", scope, err, repo.called, repo.deleteScope)
+		}
+	}
+
+	repo.called = false
+	if _, _, err := uc.DeleteMessage(context.Background(), userID, chatID, messageID, "all"); !errors.Is(err, apperrors.ErrInvalidChatOperation) || repo.called {
+		t.Fatalf("invalid scope err=%v repo called=%t", err, repo.called)
+	}
+}
+
+func TestChatUsecase_UpdateMessageAcceptsMaximumRuneCount(t *testing.T) {
+	content := strings.Repeat("я", 4096)
+	repo := &mockChatRepo{updatedMessage: &models.Message{Content: &content}, messageChanged: true}
+
+	got, changed, err := newTestChatUsecase(repo).UpdateMessage(
+		context.Background(), uuid.New(), uuid.New(), uuid.New(), content,
+	)
+	if err != nil || !changed || got != repo.updatedMessage || repo.updateContent != content {
+		t.Fatalf("message=%+v changed=%t err=%v forwarded content length=%d", got, changed, err, len(repo.updateContent))
+	}
+}
+
+func TestChatUsecase_DeleteMessagePropagatesRepositoryError(t *testing.T) {
+	want := errors.New("delete failed")
+	repo := &mockChatRepo{err: want}
+
+	message, changed, err := newTestChatUsecase(repo).DeleteMessage(
+		context.Background(), uuid.New(), uuid.New(), uuid.New(), models.MessageDeleteScopeEveryone,
+	)
+	if !errors.Is(err, want) || changed || message != nil || !repo.called {
+		t.Fatalf("message=%+v changed=%t err=%v repo called=%t", message, changed, err, repo.called)
 	}
 }
 

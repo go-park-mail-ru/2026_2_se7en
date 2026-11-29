@@ -1,6 +1,8 @@
 package chat
 
 import (
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/delivery/httperrors"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/delivery/validation"
 	"github.com/google/uuid"
 	"time"
 )
@@ -12,6 +14,17 @@ type CreateMessageRequest struct {
 	Type             string     `json:"type" `
 }
 
+type UpdateMessageRequest struct {
+	Content string `json:"content"`
+}
+
+func (r *UpdateMessageRequest) IsValid() []httperrors.ErrorDetail {
+	if detail := validation.ValidateMessageFields("text", &r.Content, nil); detail != nil {
+		return []httperrors.ErrorDetail{*detail}
+	}
+	return nil
+}
+
 type MessageResponse struct {
 	ID               uuid.UUID  `json:"id" format:"uuid"`
 	UserID           uuid.UUID  `json:"user_id" format:"uuid"`
@@ -21,6 +34,8 @@ type MessageResponse struct {
 	Content          *string    `json:"content,omitempty"`
 	IsEdited         bool       `json:"is_edited"`
 	IsRead           bool       `json:"is_read"`
+	IsDeleted        bool       `json:"is_deleted"`
+	DeletedForMe     bool       `json:"deleted_for_me"`
 	Type             string     `json:"type"`
 	CreatedAt        time.Time  `json:"created_at" format:"date-time"`
 	UpdatedAt        time.Time  `json:"updated_at" format:"date-time"`

@@ -94,7 +94,11 @@ const sqlListUserChats = `
             m.id as message_id, m.content as message_content, m.type as message_type,
             m.created_at as message_created_at,
             (select count(*) from message unread where unread.chat_id = c.id
-                and unread.deleted_at is null and unread.is_read = false and unread.user_id <> $1) as unread_count,
+                and unread.deleted_at is null and unread.is_read = false and unread.user_id <> $1
+                and not exists (
+                    select 1 from message_hidden_for_user hidden
+                    where hidden.message_id = unread.id and hidden.user_id = $1
+                )) as unread_count,
             greatest(c.updated_at, coalesce(m.created_at, c.updated_at)) as activity_at
         from chat c
         left join file chat_icon on chat_icon.id = c.icon_id
@@ -105,6 +109,10 @@ const sqlListUserChats = `
             select m.id, m.content, m.type, m.created_at
             from message m
             where m.chat_id = c.id and m.deleted_at is null
+                and not exists (
+                    select 1 from message_hidden_for_user hidden
+                    where hidden.message_id = m.id and hidden.user_id = $1
+                )
             order by m.created_at desc, m.id desc
             limit 1
         ) m on true

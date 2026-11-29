@@ -68,6 +68,7 @@ var (
 	ErrChatMemberExists       = &ServiceError{Code: "CHAT_MEMBER_EXISTS", Message: "chat member already exists"}
 	ErrChatMemberLimit        = &ServiceError{Code: "CHAT_MEMBER_LIMIT", Message: "chat member limit reached"}
 	ErrMessageNotFound        = &ServiceError{Code: "MESSAGE_NOT_FOUND", Message: "message not found"}
+	ErrMessageContentInvalid  = &ServiceError{Code: "MESSAGE_CONTENT_INVALID", Message: "message content must not be empty"}
 	ErrContactNotFound        = &ServiceError{Code: "CONTACT_NOT_FOUND", Message: "contact not found"}
 	ErrCannotAddSelfAsContact = &ServiceError{Code: "CANNOT_ADD_SELF_AS_CONTACT", Message: "cannot add self as contact"}
 )

@@ -115,5 +115,7 @@ func MessageDBToModel(db *MessageDB) models.Message {
 		Type:             db.Type,
 		CreatedAt:        db.CreatedAt,
 		UpdatedAt:        db.UpdatedAt,
+		IsDeleted:        db.IsDeleted,
+		DeletedForMe:     db.DeletedForMe,
 	}
 }

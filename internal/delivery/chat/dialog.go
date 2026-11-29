@@ -98,7 +98,10 @@ func (d *ChatDeliveryImpl) HandleHideDialog(w http.ResponseWriter, r *http.Reque
 
 	d.broadcaster.RevokeUserFromChat(userID, chatID)
 	d.broadcaster.BroadcastToUser(userID, models.Event{Type: models.EventUnsubscribed, Payload: map[string]any{"chat_id": chatID}})
-	d.broadcaster.BroadcastToUsers([]uuid.UUID{userID}, models.Event{Type: models.EventChatActivity, Payload: map[string]any{"chat_id": chatID}})
+	d.broadcaster.BroadcastToUsers([]uuid.UUID{userID}, models.Event{
+		Type:    models.EventChatActivity,
+		Payload: ChatActivityPayload{ChatID: chatID},
+	})
 
 	w.WriteHeader(http.StatusNoContent)
 }

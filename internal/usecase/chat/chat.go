@@ -3,10 +3,13 @@ package chat
 import (
 	"context"
 	"log/slog"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/models"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/tools/logger"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/usecase/apperrors"
 	"github.com/google/uuid"
 )
 
@@ -45,6 +48,28 @@ func (uc *ChatUsecaseImpl) GetListUserChats(ctx context.Context, userID uuid.UUI
 
 func (uc *ChatUsecaseImpl) GetChatDetail(ctx context.Context, userID, chatID uuid.UUID) (*models.ChatDetail, error) {
 	return uc.repo.GetChat(ctx, userID, chatID)
+}
+
+func (uc *ChatUsecaseImpl) UpdateMessage(
+	ctx context.Context,
+	userID, chatID, messageID uuid.UUID,
+	content string,
+) (*models.Message, bool, error) {
+	if strings.TrimSpace(content) == "" || utf8.RuneCountInString(content) > 4096 {
+		return nil, false, apperrors.ErrMessageContentInvalid
+	}
+	return uc.repo.UpdateMessage(ctx, userID, chatID, messageID, content)
+}
+
+func (uc *ChatUsecaseImpl) DeleteMessage(
+	ctx context.Context,
+	userID, chatID, messageID uuid.UUID,
+	scope string,
+) (*models.Message, bool, error) {
+	if scope != models.MessageDeleteScopeMe && scope != models.MessageDeleteScopeEveryone {
+		return nil, false, apperrors.ErrInvalidChatOperation
+	}
+	return uc.repo.DeleteMessage(ctx, userID, chatID, messageID, scope)
 }
 
 func (uc *ChatUsecaseImpl) DeleteChat(ctx context.Context, userID, chatID uuid.UUID) error {

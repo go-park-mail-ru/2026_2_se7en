@@ -28,5 +28,7 @@ type ChatUsecase interface {
 
 	GetListMessages(ctx context.Context, userID, chatID uuid.UUID, limit int, before *uuid.UUID) ([]models.Message, error)
 	CreateMessage(ctx context.Context, userID, chatID uuid.UUID, replyToMessageID, stickerID *uuid.UUID, content *string, messageType string) (*models.Message, error)
+	UpdateMessage(ctx context.Context, userID, chatID, messageID uuid.UUID, content string) (*models.Message, bool, error)
+	DeleteMessage(ctx context.Context, userID, chatID, messageID uuid.UUID, scope string) (*models.Message, bool, error)
 	MarkMessageRead(ctx context.Context, userID, chatID, messageID uuid.UUID) (bool, error)
 }

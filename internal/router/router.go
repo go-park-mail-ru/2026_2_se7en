@@ -89,6 +89,8 @@ func New(db *storage.DB, origins []string, baseLog *slog.Logger, csrfTokens *csr
 	api.Handle("DELETE /chats/{id}/leave", auth(http.HandlerFunc(chatDelivery.HandleLeaveGroup)))
 	api.Handle("GET /chats/{id}/messages", auth(http.HandlerFunc(chatDelivery.HandleGetListMessages)))
 	api.Handle("POST /chats/{id}/messages", auth(tools.NewJSONDecoder(chatDelivery.HandleCreateMessage, baseLog)))
+	api.Handle("PATCH /chats/{id}/messages/{message_id}", auth(tools.NewJSONDecoder(chatDelivery.HandleUpdateMessage, baseLog)))
+	api.Handle("DELETE /chats/{id}/messages/{message_id}", auth(http.HandlerFunc(chatDelivery.HandleDeleteMessage)))
 	api.Handle("GET /ws", auth(http.HandlerFunc(wsHandler.HandleWS)))
 
 	api.Handle("GET /contacts", auth(http.HandlerFunc(contactDelivery.HandleGetContactsList)))

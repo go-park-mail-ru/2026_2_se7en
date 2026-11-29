@@ -205,7 +205,7 @@ func (d *ChatDeliveryImpl) HandleDeleteMessage(w http.ResponseWriter, r *http.Re
 		return
 	}
 	scope := r.URL.Query().Get("scope")
-	if scope != "me" && scope != "everyone" {
+	if scope != models.MessageDeleteScopeMe && scope != models.MessageDeleteScopeEveryone {
 		httperrors.WriteError(w, httperrors.NewBadRequest("Invalid deletion scope", []httperrors.ErrorDetail{{Field: "scope", Reason: "scope must be me or everyone"}}))
 		return
 	}
@@ -219,7 +219,7 @@ func (d *ChatDeliveryImpl) HandleDeleteMessage(w http.ResponseWriter, r *http.Re
 	response := MessageToResponse(*message)
 	if changed {
 		event := models.Event{Type: models.EventMessageDeleted, Payload: response}
-		if scope == "me" {
+		if scope == models.MessageDeleteScopeMe {
 			d.broadcaster.BroadcastToUser(userID, event)
 			d.broadcaster.BroadcastToUser(userID, models.Event{
 				Type:    models.EventChatActivity,

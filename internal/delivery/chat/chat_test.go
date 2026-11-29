@@ -689,7 +689,7 @@ func (m *mockChatUsecase) DeleteMessage(_ context.Context, userID, chatID, messa
 	}
 	message := m.messages[0]
 	message.IsDeleted = true
-	message.DeletedForMe = scope == "me"
+	message.DeletedForMe = scope == models.MessageDeleteScopeMe
 	message.Content = nil
 	return &message, m.messageChanged, m.err
 }
@@ -745,7 +745,7 @@ func TestChatDelivery_UpdateMessageRejectsBlankContent(t *testing.T) {
 
 func TestChatDelivery_DeleteMessageBroadcastsForSelectedScope(t *testing.T) {
 	userID, chatID, messageID := uuid.New(), uuid.New(), uuid.New()
-	for _, scope := range []string{"me", "everyone"} {
+	for _, scope := range []string{models.MessageDeleteScopeMe, models.MessageDeleteScopeEveryone} {
 		t.Run(scope, func(t *testing.T) {
 			uc := &mockChatUsecase{
 				messages:        []models.Message{{ID: messageID, UserID: userID, ChatID: chatID, Type: "text"}},
@@ -764,7 +764,7 @@ func TestChatDelivery_DeleteMessageBroadcastsForSelectedScope(t *testing.T) {
 			if rec.Code != http.StatusOK || uc.messageScope != scope {
 				t.Fatalf("status=%d scope=%q body=%s", rec.Code, uc.messageScope, rec.Body.String())
 			}
-			if scope == "me" {
+			if scope == models.MessageDeleteScopeMe {
 				if !broadcaster.userCalled || broadcaster.chatCalled {
 					t.Fatalf("user broadcast=%t chat broadcast=%t", broadcaster.userCalled, broadcaster.chatCalled)
 				}
@@ -791,6 +791,48 @@ func TestChatDelivery_DeleteMessageRejectsUnknownScope(t *testing.T) {
 	newTestChatDelivery(uc, &mockBroadcaster{}).HandleDeleteMessage(rec, req)
 	if rec.Code != http.StatusBadRequest || uc.called {
 		t.Fatalf("status=%d called=%t", rec.Code, uc.called)
+	}
+}
+
+func TestChatDelivery_UpdateMessageDoesNotBroadcastOnUsecaseError(t *testing.T) {
+	userID, chatID, messageID := uuid.New(), uuid.New(), uuid.New()
+	uc := &mockChatUsecase{err: apperrors.ErrChatPermissionDenied}
+	broadcaster := &mockBroadcaster{}
+	req := httptest.NewRequest(http.MethodPatch, "/chats/"+chatID.String()+"/messages/"+messageID.String(), strings.NewReader(`{"content":"updated"}`))
+	req.SetPathValue("id", chatID.String())
+	req.SetPathValue("message_id", messageID.String())
+	req = req.WithContext(middleware.NewAuthContext(req.Context(), userID))
+	rec := httptest.NewRecorder()
+
+	tools.NewJSONDecoder(newTestChatDelivery(uc, broadcaster).HandleUpdateMessage, slog.Default()).ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden || !uc.called || broadcaster.chatCalled || broadcaster.userCalled {
+		t.Fatalf("status=%d called=%t chat broadcast=%t user broadcast=%t", rec.Code, uc.called, broadcaster.chatCalled, broadcaster.userCalled)
+	}
+}
+
+func TestChatDelivery_DeleteMessageDoesNotBroadcastWhenUnchanged(t *testing.T) {
+	userID, chatID, messageID := uuid.New(), uuid.New(), uuid.New()
+	uc := &mockChatUsecase{
+		messages:       []models.Message{{ID: messageID, UserID: userID, ChatID: chatID, Type: "text"}},
+		messageChanged: false,
+	}
+	broadcaster := &mockBroadcaster{}
+	req := httptest.NewRequest(
+		http.MethodDelete,
+		"/chats/"+chatID.String()+"/messages/"+messageID.String()+"?scope="+models.MessageDeleteScopeMe,
+		nil,
+	)
+	req.SetPathValue("id", chatID.String())
+	req.SetPathValue("message_id", messageID.String())
+	req = req.WithContext(middleware.NewAuthContext(req.Context(), userID))
+	rec := httptest.NewRecorder()
+
+	newTestChatDelivery(uc, broadcaster).HandleDeleteMessage(rec, req)
+	if rec.Code != http.StatusOK || !uc.called || uc.messageScope != models.MessageDeleteScopeMe {
+		t.Fatalf("status=%d called=%t scope=%q", rec.Code, uc.called, uc.messageScope)
+	}
+	if broadcaster.chatCalled || broadcaster.userCalled {
+		t.Fatalf("unexpected broadcasts: chat=%t user=%t", broadcaster.chatCalled, broadcaster.userCalled)
 	}
 }
 

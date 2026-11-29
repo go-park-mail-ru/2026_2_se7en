@@ -342,7 +342,7 @@ func TestChatUsecase_UpdateMessageAndDeleteScopesReachRepository(t *testing.T) {
 		t.Fatalf("message=%+v changed=%t err=%v content=%q", got, changed, err, repo.updateContent)
 	}
 
-	for _, scope := range []string{messageDeleteScopeMe, messageDeleteScopeEveryone} {
+	for _, scope := range []string{models.MessageDeleteScopeMe, models.MessageDeleteScopeEveryone} {
 		repo.called = false
 		if _, _, err := uc.DeleteMessage(context.Background(), userID, chatID, messageID, scope); err != nil || !repo.called || repo.deleteScope != scope {
 			t.Fatalf("scope=%q err=%v repo called=%t forwarded=%q", scope, err, repo.called, repo.deleteScope)
@@ -352,6 +352,30 @@ func TestChatUsecase_UpdateMessageAndDeleteScopesReachRepository(t *testing.T) {
 	repo.called = false
 	if _, _, err := uc.DeleteMessage(context.Background(), userID, chatID, messageID, "all"); !errors.Is(err, apperrors.ErrInvalidChatOperation) || repo.called {
 		t.Fatalf("invalid scope err=%v repo called=%t", err, repo.called)
+	}
+}
+
+func TestChatUsecase_UpdateMessageAcceptsMaximumRuneCount(t *testing.T) {
+	content := strings.Repeat("я", 4096)
+	repo := &mockChatRepo{updatedMessage: &models.Message{Content: &content}, messageChanged: true}
+
+	got, changed, err := newTestChatUsecase(repo).UpdateMessage(
+		context.Background(), uuid.New(), uuid.New(), uuid.New(), content,
+	)
+	if err != nil || !changed || got != repo.updatedMessage || repo.updateContent != content {
+		t.Fatalf("message=%+v changed=%t err=%v forwarded content length=%d", got, changed, err, len(repo.updateContent))
+	}
+}
+
+func TestChatUsecase_DeleteMessagePropagatesRepositoryError(t *testing.T) {
+	want := errors.New("delete failed")
+	repo := &mockChatRepo{err: want}
+
+	message, changed, err := newTestChatUsecase(repo).DeleteMessage(
+		context.Background(), uuid.New(), uuid.New(), uuid.New(), models.MessageDeleteScopeEveryone,
+	)
+	if !errors.Is(err, want) || changed || message != nil || !repo.called {
+		t.Fatalf("message=%+v changed=%t err=%v repo called=%t", message, changed, err, repo.called)
 	}
 }
 

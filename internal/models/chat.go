@@ -6,6 +6,11 @@ import (
 	"github.com/google/uuid"
 )
 
+const (
+	MessageDeleteScopeMe       = "me"
+	MessageDeleteScopeEveryone = "everyone"
+)
+
 type MessagePreview struct {
 	ID        uuid.UUID
 	Content   *string

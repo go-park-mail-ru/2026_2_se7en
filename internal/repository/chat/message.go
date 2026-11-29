@@ -378,7 +378,7 @@ func (r *ChatRepositoryImpl) DeleteMessage(
 ) (*models.Message, bool, error) {
 	r.log.DebugContext(ctx, "database operation", logger.KeyOperation, "DeleteMessage", slog.Any(logger.KeyTargetID, userID), slog.Any(logger.KeyChatID, chatID), slog.Any(logger.KeyMessageID, messageID), slog.String("scope", scope))
 
-	if scope != "me" && scope != "everyone" {
+	if scope != models.MessageDeleteScopeMe && scope != models.MessageDeleteScopeEveryone {
 		return nil, false, apperrors.ErrInvalidChatOperation
 	}
 
@@ -392,7 +392,7 @@ func (r *ChatRepositoryImpl) DeleteMessage(
 	if err != nil {
 		return nil, false, err
 	}
-	if scope == "everyone" && db.UserID != userID {
+	if scope == models.MessageDeleteScopeEveryone && db.UserID != userID {
 		return nil, false, apperrors.ErrChatPermissionDenied
 	}
 	if db.IsDeleted {
@@ -405,7 +405,7 @@ func (r *ChatRepositoryImpl) DeleteMessage(
 		return &message, false, nil
 	}
 
-	if scope == "me" {
+	if scope == models.MessageDeleteScopeMe {
 		const hideForUser = `
 			insert into message_hidden_for_user (message_id, user_id)
 			values ($1, $2)

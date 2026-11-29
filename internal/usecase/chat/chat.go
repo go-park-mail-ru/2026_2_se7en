@@ -13,11 +13,6 @@ import (
 	"github.com/google/uuid"
 )
 
-const (
-	messageDeleteScopeMe       = "me"
-	messageDeleteScopeEveryone = "everyone"
-)
-
 type ChatUsecaseImpl struct {
 	log *slog.Logger
 
@@ -71,7 +66,7 @@ func (uc *ChatUsecaseImpl) DeleteMessage(
 	userID, chatID, messageID uuid.UUID,
 	scope string,
 ) (*models.Message, bool, error) {
-	if scope != messageDeleteScopeMe && scope != messageDeleteScopeEveryone {
+	if scope != models.MessageDeleteScopeMe && scope != models.MessageDeleteScopeEveryone {
 		return nil, false, apperrors.ErrInvalidChatOperation
 	}
 	return uc.repo.DeleteMessage(ctx, userID, chatID, messageID, scope)

@@ -19,6 +19,93 @@ var messageOperationColumns = []string{
 	"is_deleted", "deleted_for_me",
 }
 
+func TestChatRepository_GetListMessagesIncludesReplyPreview(t *testing.T) {
+	pool, err := pgxmock.NewPool()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+
+	repo := NewChatRepository(pool, slog.Default())
+	userID, chatID, messageID, authorID, replyID := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	now := time.Now()
+	content, replyContent := "reply message", "original message"
+	pool.ExpectQuery("select m.id").
+		WithArgs(chatID, 20, userID).
+		WillReturnRows(pgxmock.NewRows([]string{
+			"id", "user_id", "chat_id", "reply_to_message_id", "sticker_id", "content",
+			"is_edited", "is_read", "type", "created_at", "updated_at", "deleted_at",
+			"is_deleted", "deleted_for_me", "reply_id", "reply_user_id", "reply_nickname",
+			"reply_content", "reply_is_deleted",
+		}).AddRow(
+			messageID, userID, chatID, replyID.String(), nil, &content, false, false, "text",
+			now, now, nil, false, false, replyID.String(), authorID.String(), "alex", &replyContent, false,
+		))
+
+	messages, err := repo.GetListMessages(context.Background(), userID, chatID, 20, nil)
+	if err != nil || len(messages) != 1 || messages[0].ReplyTo == nil {
+		t.Fatalf("messages=%+v err=%v cause=%v", messages, err, errors.Unwrap(err))
+	}
+	reply := messages[0].ReplyTo
+	if reply.ID != replyID || reply.UserID != authorID || reply.Nickname != "alex" ||
+		reply.Content == nil || *reply.Content != replyContent || reply.IsDeleted {
+		t.Fatalf("unexpected reply preview: %+v", reply)
+	}
+	if err := pool.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestChatRepository_CreateMessageReturnsReplyPreview(t *testing.T) {
+	pool, err := pgxmock.NewPool()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+
+	repo := NewChatRepository(pool, slog.Default())
+	userID, chatID, messageID, authorID, replyID := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	now := time.Now()
+	content, replyContent := "reply message", "original message"
+
+	pool.ExpectBegin()
+	pool.ExpectQuery("select c.id").
+		WithArgs(pgxmock.AnyArg(), pgxmock.AnyArg()).
+		WillReturnRows(pgxmock.NewRows([]string{"id"}).AddRow(chatID))
+	pool.ExpectQuery("select reply.id").
+		WithArgs(pgxmock.AnyArg(), pgxmock.AnyArg(), pgxmock.AnyArg()).
+		WillReturnRows(pgxmock.NewRows([]string{
+			"id", "user_id", "nickname", "content", "is_deleted",
+		}).AddRow(replyID, authorID, "alex", &replyContent, false))
+	pool.ExpectQuery("insert into message").
+		WithArgs(
+			pgxmock.AnyArg(),
+			pgxmock.AnyArg(),
+			pgxmock.AnyArg(),
+			pgxmock.AnyArg(),
+			pgxmock.AnyArg(),
+			pgxmock.AnyArg(),
+		).
+		WillReturnRows(pgxmock.NewRows([]string{
+			"id", "user_id", "chat_id", "reply_to_message_id", "sticker_id", "content",
+			"is_edited", "is_read", "type", "created_at", "updated_at",
+		}).AddRow(messageID, userID, chatID, replyID.String(), nil, &content, false, false, "text", now, now))
+	pool.ExpectCommit()
+
+	message, err := repo.CreateMessage(context.Background(), userID, chatID, &replyID, nil, &content, "text")
+	if err != nil || message == nil || message.ReplyTo == nil {
+		t.Fatalf("message=%+v err=%v cause=%v", message, err, errors.Unwrap(err))
+	}
+	if message.ReplyTo.ID != replyID || message.ReplyTo.UserID != authorID ||
+		message.ReplyTo.Nickname != "alex" || message.ReplyTo.Content == nil ||
+		*message.ReplyTo.Content != replyContent {
+		t.Fatalf("unexpected reply preview: %+v", message.ReplyTo)
+	}
+	if err := pool.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestChatRepository_UpdateMessageUnchangedSkipsEditHistory(t *testing.T) {
 	pool, err := pgxmock.NewPool()
 	if err != nil {

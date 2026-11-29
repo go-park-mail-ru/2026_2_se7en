@@ -30,7 +30,7 @@ func (r *ChatRepositoryImpl) GetListMessages(ctx context.Context, userID, chatID
 	r.log.DebugContext(ctx, "database operation", logger.KeyOperation, "GetListMessages", slog.Any(logger.KeyTargetID, userID), slog.Any(logger.KeyChatID, chatID))
 
 	const queryWithoutBefore = `
-		select m.id, m.user_id, m.chat_id, m.reply_to_message_id, m.sticker_id,
+		select m.id, m.user_id, m.chat_id, coalesce(m.reply_to_message_id::text, ''), m.sticker_id,
 			case when m.deleted_at is not null or exists (
 				select 1 from message_hidden_for_user hidden
 				where hidden.message_id = m.id and hidden.user_id = $3
@@ -43,8 +43,20 @@ func (r *ChatRepositoryImpl) GetListMessages(ctx context.Context, userID, chatID
 			(m.deleted_at is null and exists (
 				select 1 from message_hidden_for_user hidden
 				where hidden.message_id = m.id and hidden.user_id = $3
-			)) as deleted_for_me
+			)) as deleted_for_me,
+			coalesce(reply.id::text, ''), coalesce(reply.user_id::text, ''),
+			coalesce(reply_profile.nickname, ''),
+			case when reply.deleted_at is not null or exists (
+				select 1 from message_hidden_for_user hidden
+				where hidden.message_id = reply.id and hidden.user_id = $3
+			) then null else reply.content end,
+			(reply.deleted_at is not null or exists (
+				select 1 from message_hidden_for_user hidden
+				where hidden.message_id = reply.id and hidden.user_id = $3
+			)) as reply_is_deleted
 		from message m
+		left join message reply on reply.id = m.reply_to_message_id and reply.chat_id = m.chat_id
+		left join profile reply_profile on reply_profile.user_id = reply.user_id
 		where m.chat_id = $1
 			and exists (
 				select 1 from user_in_chat member
@@ -57,7 +69,7 @@ func (r *ChatRepositoryImpl) GetListMessages(ctx context.Context, userID, chatID
 		limit $2
 	`
 	const queryWithBefore = `
-		select m.id, m.user_id, m.chat_id, m.reply_to_message_id, m.sticker_id,
+		select m.id, m.user_id, m.chat_id, coalesce(m.reply_to_message_id::text, ''), m.sticker_id,
 			case when m.deleted_at is not null or exists (
 				select 1 from message_hidden_for_user hidden
 				where hidden.message_id = m.id and hidden.user_id = $4
@@ -70,8 +82,20 @@ func (r *ChatRepositoryImpl) GetListMessages(ctx context.Context, userID, chatID
 			(m.deleted_at is null and exists (
 				select 1 from message_hidden_for_user hidden
 				where hidden.message_id = m.id and hidden.user_id = $4
-			)) as deleted_for_me
+			)) as deleted_for_me,
+			coalesce(reply.id::text, ''), coalesce(reply.user_id::text, ''),
+			coalesce(reply_profile.nickname, ''),
+			case when reply.deleted_at is not null or exists (
+				select 1 from message_hidden_for_user hidden
+				where hidden.message_id = reply.id and hidden.user_id = $4
+			) then null else reply.content end,
+			(reply.deleted_at is not null or exists (
+				select 1 from message_hidden_for_user hidden
+				where hidden.message_id = reply.id and hidden.user_id = $4
+			)) as reply_is_deleted
 		from message m
+		left join message reply on reply.id = m.reply_to_message_id and reply.chat_id = m.chat_id
+		left join profile reply_profile on reply_profile.user_id = reply.user_id
 		where m.chat_id = $1
 			and exists (
 				select 1 from user_in_chat member
@@ -104,10 +128,14 @@ func (r *ChatRepositoryImpl) GetListMessages(ctx context.Context, userID, chatID
 	items := make([]models.Message, 0)
 	for rows.Next() {
 		var db MessageDB
+		var messageReplyID, replyID, replyUserID, replyNickname string
+		var replyContent *string
+		var replyIsDeleted bool
 		err = rows.Scan(
-			&db.ID, &db.UserID, &db.ChatID, &db.ReplyToMessageID, &db.StickerID,
+			&db.ID, &db.UserID, &db.ChatID, &messageReplyID, &db.StickerID,
 			&db.Content, &db.IsEdited, &db.IsRead, &db.Type, &db.CreatedAt, &db.UpdatedAt,
 			&db.DeletedAt, &db.IsDeleted, &db.DeletedForMe,
+			&replyID, &replyUserID, &replyNickname, &replyContent, &replyIsDeleted,
 		)
 		if err != nil {
 			r.log.ErrorContext(ctx, "GetListMessages failed", logger.Error(err))
@@ -115,7 +143,35 @@ func (r *ChatRepositoryImpl) GetListMessages(ctx context.Context, userID, chatID
 			return nil, apperrors.WrapDatabase(err)
 		}
 
-		items = append(items, MessageDBToModel(&db))
+		if messageReplyID != "" {
+			id, parseErr := uuid.Parse(messageReplyID)
+			if parseErr != nil {
+				r.log.ErrorContext(ctx, "GetListMessages failed", logger.Error(parseErr))
+				return nil, apperrors.WrapDatabase(parseErr)
+			}
+			db.ReplyToMessageID = &id
+		}
+		message := MessageDBToModel(&db)
+		if replyID != "" && replyUserID != "" {
+			parsedReplyID, parseErr := uuid.Parse(replyID)
+			if parseErr != nil {
+				r.log.ErrorContext(ctx, "GetListMessages failed", logger.Error(parseErr))
+				return nil, apperrors.WrapDatabase(parseErr)
+			}
+			parsedReplyUserID, parseErr := uuid.Parse(replyUserID)
+			if parseErr != nil {
+				r.log.ErrorContext(ctx, "GetListMessages failed", logger.Error(parseErr))
+				return nil, apperrors.WrapDatabase(parseErr)
+			}
+			message.ReplyTo = &models.MessageReplyPreview{
+				ID:        parsedReplyID,
+				UserID:    parsedReplyUserID,
+				Nickname:  replyNickname,
+				Content:   replyContent,
+				IsDeleted: replyIsDeleted,
+			}
+		}
+		items = append(items, message)
 	}
 
 	err = rows.Err()
@@ -162,15 +218,31 @@ func (r *ChatRepositoryImpl) CreateMessage(ctx context.Context, userID, chatID u
 		return nil, apperrors.WrapDatabase(err)
 	}
 
+	var replyPreview *models.MessageReplyPreview
 	if replyToMessageID != nil {
-		const validateReply = `
-			select id
-			from message
-			where id = $1 and chat_id = $2 and deleted_at is null
-			for share
+		const getReplyPreview = `
+			select reply.id, reply.user_id, coalesce(reply_profile.nickname, 'Пользователь'),
+				case when reply.deleted_at is not null or exists (
+					select 1 from message_hidden_for_user hidden
+					where hidden.message_id = reply.id and hidden.user_id = $3
+				) then null else reply.content end,
+				(reply.deleted_at is not null or exists (
+					select 1 from message_hidden_for_user hidden
+					where hidden.message_id = reply.id and hidden.user_id = $3
+				)) as is_deleted
+			from message reply
+			left join profile reply_profile on reply_profile.user_id = reply.user_id
+			where reply.id = $1 and reply.chat_id = $2 and reply.deleted_at is null
+			for share of reply
 		`
-		var replyID uuid.UUID
-		err = tx.QueryRow(ctx, validateReply, *replyToMessageID, chatID).Scan(&replyID)
+		preview := &models.MessageReplyPreview{}
+		err = tx.QueryRow(ctx, getReplyPreview, *replyToMessageID, chatID, userID).Scan(
+			&preview.ID,
+			&preview.UserID,
+			&preview.Nickname,
+			&preview.Content,
+			&preview.IsDeleted,
+		)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, apperrors.ErrMessageNotFound
 		}
@@ -180,20 +252,30 @@ func (r *ChatRepositoryImpl) CreateMessage(ctx context.Context, userID, chatID u
 
 			return nil, apperrors.WrapDatabase(err)
 		}
+		replyPreview = preview
 	}
 
 	var msgDB MessageDB
+	var insertedReplyToID string
 	const insertMessage = `
 		insert into message (user_id, chat_id, reply_to_message_id, sticker_id, content, type)
 		values ($1, $2, $3, $4, $5, $6)
-		returning id, user_id, chat_id, reply_to_message_id, sticker_id,
+		returning id, user_id, chat_id, coalesce(reply_to_message_id::text, ''), sticker_id,
 			content, is_edited, is_read, type, created_at, updated_at
 	`
-	err = tx.QueryRow(ctx, insertMessage, userID, chatID, replyToMessageID, stickerID, content, messageType).Scan(&msgDB.ID, &msgDB.UserID, &msgDB.ChatID, &msgDB.ReplyToMessageID, &msgDB.StickerID, &msgDB.Content, &msgDB.IsEdited, &msgDB.IsRead, &msgDB.Type, &msgDB.CreatedAt, &msgDB.UpdatedAt)
+	err = tx.QueryRow(ctx, insertMessage, userID, chatID, replyToMessageID, stickerID, content, messageType).Scan(&msgDB.ID, &msgDB.UserID, &msgDB.ChatID, &insertedReplyToID, &msgDB.StickerID, &msgDB.Content, &msgDB.IsEdited, &msgDB.IsRead, &msgDB.Type, &msgDB.CreatedAt, &msgDB.UpdatedAt)
 	if err != nil {
 		r.log.ErrorContext(ctx, "CreateMessage failed", logger.Error(err))
 
 		return nil, apperrors.WrapDatabase(err)
+	}
+	if insertedReplyToID != "" {
+		id, parseErr := uuid.Parse(insertedReplyToID)
+		if parseErr != nil {
+			r.log.ErrorContext(ctx, "CreateMessage failed", logger.Error(parseErr))
+			return nil, apperrors.WrapDatabase(parseErr)
+		}
+		msgDB.ReplyToMessageID = &id
 	}
 
 	if err = tx.Commit(ctx); err != nil {
@@ -203,6 +285,7 @@ func (r *ChatRepositoryImpl) CreateMessage(ctx context.Context, userID, chatID u
 	}
 
 	msg := MessageDBToModel(&msgDB)
+	msg.ReplyTo = replyPreview
 	return &msg, nil
 }
 

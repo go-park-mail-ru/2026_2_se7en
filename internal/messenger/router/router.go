@@ -6,58 +6,47 @@ import (
 
 	grpcmiddleware "github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/grpc/middleware"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/csrf"
-	httpjson "github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/json"
 	httpmiddleware "github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/middleware"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/postgres"
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/media/repository/avatar"
-	mediaavatar "github.com/go-park-mail-ru/2026_2_se7en/internal/media/usecase/avatar"
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/delivery/grpc/ws"
+	fileclient "github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/client/file"
+	sessionclient "github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/client/session"
+	userclient "github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/client/user"
+	grpcws "github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/delivery/grpc/ws"
 	messengerhttp "github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/delivery/http"
 	chatdelivery "github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/delivery/http/chat"
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/delivery/http/middleware"
-	wsdelivery "github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/delivery/http/ws"
+	authmiddleware "github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/delivery/http/middleware"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/delivery/http/ws"
 	chatrepo "github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/repository/chat"
-	chatuses "github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/usecase/chat"
-	authv1 "github.com/go-park-mail-ru/2026_2_se7en/proto/auth/v1"
+	chatusecase "github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/usecase/chat"
 	messengerv1 "github.com/go-park-mail-ru/2026_2_se7en/proto/messenger/v1"
 	"google.golang.org/grpc"
 )
 
-func New(db *postgres.DB, sessionChecker authv1.SessionServiceClient, origins []string, csrfTokens *csrf.HashToken, log *slog.Logger) (http.Handler, *wsdelivery.Hub, *grpc.Server) {
-	hub := wsdelivery.NewHub(log)
-	chatRepository := chatrepo.NewChatRepository(db.Pool(), log)
-	avatarRepository := avatar.NewAvatarRepository(log)
-	avatarUsecase := mediaavatar.NewAvatarUsecase(avatarRepository, log)
-	chatUsecase := chatuses.NewChatUsecase(chatRepository, avatarUsecase, log)
-	chatHandler := chatdelivery.NewChatDelivery(chatUsecase, hub, log)
-	wsHandler := chatdelivery.NewWSHandler(hub, chatUsecase, origins, log)
-
+func New(db *postgres.DB, authConnection, mediaConnection *grpc.ClientConn, origins []string, csrfTokens *csrf.HashToken, log *slog.Logger) (http.Handler, *grpc.Server, *ws.Hub) {
+	chatUC := chatusecase.NewChatUsecase(
+		chatrepo.NewChatRepository(db.Pool(), log),
+		userclient.NewUserClient(authConnection, log),
+		fileclient.NewFileClient(mediaConnection, log),
+		log,
+	)
+	sessionClient := sessionclient.NewSessionClient(authConnection, log)
+	hub := ws.NewHub(log)
 	csrfProtection := httpmiddleware.NewCSRFProtection(origins, csrfTokens, log)
 	authorize := func(next http.Handler) http.Handler {
-		return middleware.NewAuthMiddleware(sessionChecker, csrfProtection.Handler(next), log)
+		return authmiddleware.NewAuthMiddleware(sessionClient, csrfProtection.Handler(next), log)
 	}
 	apiMux := http.NewServeMux()
-	apiMux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
-		httpjson.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
-	})
-	apiMux.Handle("GET /csrf", authorize(http.HandlerFunc(csrfProtection.Token)))
 	messengerhttp.RegisterRoutes(apiMux, messengerhttp.RouterDependencies{
 		AuthMiddleware: authorize,
 		Logger:         log,
-		Chat:           chatHandler,
-		WebSocket:      wsHandler,
+		Chat:           chatdelivery.NewChatDeliveryHttpImpl(chatUC, hub, log),
+		WebSocket:      chatdelivery.NewWSHandler(hub, chatUC, origins, log),
 	})
-
 	rootMux := http.NewServeMux()
-	health := func(w http.ResponseWriter, _ *http.Request) {
-		httpjson.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
-	}
-	rootMux.HandleFunc("GET /health", health)
-	rootMux.Handle("/api/v1/", csrfProtection.CheckOrigin(http.StripPrefix("/api/v1", apiMux)))
-	rootMux.Handle("/uploads/", http.StripPrefix("/uploads/", http.FileServer(http.Dir("./uploads"))))
-	handler := httpmiddleware.RequestIDMiddleware(httpmiddleware.AccessLogMiddleware(rootMux, log))
-
+	rootMux.Handle("/api/v1/", http.StripPrefix("/api/v1", apiMux))
+	rootMux.Handle("/", apiMux)
+	handler := httpmiddleware.RequestIDMiddleware(httpmiddleware.AccessLogMiddleware(csrfProtection.CheckOrigin(rootMux), log))
 	grpcServer := grpc.NewServer(grpc.UnaryInterceptor(grpcmiddleware.RequestIDUnaryServerInterceptor))
-	messengerv1.RegisterWSServiceServer(grpcServer, ws.NewWSDeliveryGrpcImpl(hub))
-	return handler, hub, grpcServer
+	messengerv1.RegisterWSServiceServer(grpcServer, grpcws.NewWSDeliveryGrpcImpl(hub, log))
+	return handler, grpcServer, hub
 }

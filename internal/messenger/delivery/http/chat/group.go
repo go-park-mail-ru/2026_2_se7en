@@ -1,13 +1,13 @@
 package chat
 
 import (
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/httperrors"
 	"net/http"
 
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/avatar"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/httperrors"
 	httpjson "github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/json"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/middleware"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
-	mediahttp "github.com/go-park-mail-ru/2026_2_se7en/internal/media/delivery/http/avatar"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/models"
 	"github.com/google/uuid"
 )
@@ -26,7 +26,7 @@ import (
 // @Failure      404 {object} httperrors.ErrorResponse
 // @Failure      500 {object} httperrors.ErrorResponse
 // @Router       /chats/groups [post]
-func (d *ChatDeliveryImpl) HandleCreateGroup(w http.ResponseWriter, r *http.Request, req *CreateGroupRequest) *httperrors.HTTPError {
+func (d *ChatDeliveryHttpImpl) HandleCreateGroup(w http.ResponseWriter, r *http.Request, req *CreateGroupRequest) *httperrors.HTTPError {
 
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {
@@ -76,7 +76,7 @@ func (d *ChatDeliveryImpl) HandleCreateGroup(w http.ResponseWriter, r *http.Requ
 // @Failure      404 {object} httperrors.ErrorResponse
 // @Failure      500 {object} httperrors.ErrorResponse
 // @Router       /chats/{id} [patch]
-func (d *ChatDeliveryImpl) HandleUpdateGroup(w http.ResponseWriter, r *http.Request, req *UpdateGroupRequest) *httperrors.HTTPError {
+func (d *ChatDeliveryHttpImpl) HandleUpdateGroup(w http.ResponseWriter, r *http.Request, req *UpdateGroupRequest) *httperrors.HTTPError {
 
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {
@@ -122,7 +122,7 @@ func (d *ChatDeliveryImpl) HandleUpdateGroup(w http.ResponseWriter, r *http.Requ
 // @Failure      404 {object} httperrors.ErrorResponse
 // @Failure      500 {object} httperrors.ErrorResponse
 // @Router       /chats/{id}/avatar [put]
-func (d *ChatDeliveryImpl) HandleUploadGroupAvatar(w http.ResponseWriter, r *http.Request) {
+func (d *ChatDeliveryHttpImpl) HandleUploadGroupAvatar(w http.ResponseWriter, r *http.Request) {
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {
 		httperrors.WriteError(w, httperrors.NewUnauthorized("Authorization required"))
@@ -133,13 +133,15 @@ func (d *ChatDeliveryImpl) HandleUploadGroupAvatar(w http.ResponseWriter, r *htt
 		httperrors.WriteError(w, httperrors.NewBadRequest("Invalid id", nil))
 		return
 	}
-	upload, closeFile, err := mediahttp.ExtractAvatar(w, r)
+	upload, closeFile, err := avatar.Extract(w, r)
 	if err != nil {
 		httperrors.WriteError(w, httperrors.NewBadRequest("Invalid avatar file", nil))
 		return
 	}
 	defer closeFile()
-	detail, err := d.chatUsecase.UploadGroupAvatar(r.Context(), userID, chatID, upload)
+	detail, err := d.chatUsecase.UploadGroupAvatar(r.Context(), userID, chatID, &models.FileUpload{
+		Reader: upload.Reader, Filename: upload.Filename, Size: upload.Size, ContentType: upload.ContentType,
+	})
 	if err != nil {
 		httperrors.WriteError(w, mapChatError(err))
 		return
@@ -162,7 +164,7 @@ func (d *ChatDeliveryImpl) HandleUploadGroupAvatar(w http.ResponseWriter, r *htt
 // @Failure      404 {object} httperrors.ErrorResponse
 // @Failure      500 {object} httperrors.ErrorResponse
 // @Router       /chats/{id}/members [get]
-func (d *ChatDeliveryImpl) HandleGetListMembers(w http.ResponseWriter, r *http.Request) {
+func (d *ChatDeliveryHttpImpl) HandleGetListMembers(w http.ResponseWriter, r *http.Request) {
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {
 		httperrors.WriteError(w, httperrors.NewUnauthorized("Authorization required"))
@@ -211,7 +213,7 @@ func (d *ChatDeliveryImpl) HandleGetListMembers(w http.ResponseWriter, r *http.R
 // @Failure      409 {object} httperrors.ErrorResponse
 // @Failure      500 {object} httperrors.ErrorResponse
 // @Router       /chats/{id}/members [post]
-func (d *ChatDeliveryImpl) HandleAddMember(w http.ResponseWriter, r *http.Request, req *AddMemberRequest) *httperrors.HTTPError {
+func (d *ChatDeliveryHttpImpl) HandleAddMember(w http.ResponseWriter, r *http.Request, req *AddMemberRequest) *httperrors.HTTPError {
 
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {
@@ -271,7 +273,7 @@ func (d *ChatDeliveryImpl) HandleAddMember(w http.ResponseWriter, r *http.Reques
 // @Failure      404 {object} httperrors.ErrorResponse
 // @Failure      500 {object} httperrors.ErrorResponse
 // @Router       /chats/{id}/members/{user_id}/role [patch]
-func (d *ChatDeliveryImpl) HandleUpdateMemberRole(w http.ResponseWriter, r *http.Request, req *UpdateMemberRoleRequest) *httperrors.HTTPError {
+func (d *ChatDeliveryHttpImpl) HandleUpdateMemberRole(w http.ResponseWriter, r *http.Request, req *UpdateMemberRoleRequest) *httperrors.HTTPError {
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {
 		return httperrors.NewUnauthorized("Authorization required")
@@ -323,7 +325,7 @@ func (d *ChatDeliveryImpl) HandleUpdateMemberRole(w http.ResponseWriter, r *http
 // @Failure      404 {object} httperrors.ErrorResponse
 // @Failure      500 {object} httperrors.ErrorResponse
 // @Router       /chats/{id}/members/{user_id} [delete]
-func (d *ChatDeliveryImpl) HandleRemoveMember(w http.ResponseWriter, r *http.Request) {
+func (d *ChatDeliveryHttpImpl) HandleRemoveMember(w http.ResponseWriter, r *http.Request) {
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {
 		httperrors.WriteError(w, httperrors.NewUnauthorized("Authorization required"))
@@ -359,10 +361,7 @@ func (d *ChatDeliveryImpl) HandleRemoveMember(w http.ResponseWriter, r *http.Req
 
 	d.broadcastMemberRemoved(chatID, targetID)
 	d.broadcastChatActivity(r.Context(), chatID)
-	d.broadcaster.BroadcastToUsers([]uuid.UUID{targetID}, models.Event{
-		Type:    models.EventChatActivity,
-		Payload: ChatActivityPayload{ChatID: chatID},
-	})
+	d.broadcaster.BroadcastToUsers([]uuid.UUID{targetID}, models.Event{Type: models.EventChatActivity, Payload: map[string]any{"chat_id": chatID}})
 
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -380,7 +379,7 @@ func (d *ChatDeliveryImpl) HandleRemoveMember(w http.ResponseWriter, r *http.Req
 // @Failure      404 {object} httperrors.ErrorResponse
 // @Failure      500 {object} httperrors.ErrorResponse
 // @Router       /chats/{id}/leave [delete]
-func (d *ChatDeliveryImpl) HandleLeaveGroup(w http.ResponseWriter, r *http.Request) {
+func (d *ChatDeliveryHttpImpl) HandleLeaveGroup(w http.ResponseWriter, r *http.Request) {
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {
 		httperrors.WriteError(w, httperrors.NewUnauthorized("Authorization required"))
@@ -406,14 +405,11 @@ func (d *ChatDeliveryImpl) HandleLeaveGroup(w http.ResponseWriter, r *http.Reque
 
 	d.broadcastMemberRemoved(chatID, userID)
 	d.broadcastChatActivity(r.Context(), chatID)
-	d.broadcaster.BroadcastToUsers([]uuid.UUID{userID}, models.Event{
-		Type:    models.EventChatActivity,
-		Payload: ChatActivityPayload{ChatID: chatID},
-	})
+	d.broadcaster.BroadcastToUsers([]uuid.UUID{userID}, models.Event{Type: models.EventChatActivity, Payload: map[string]any{"chat_id": chatID}})
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (d *ChatDeliveryImpl) broadcastMemberRemoved(chatID, userID uuid.UUID) {
+func (d *ChatDeliveryHttpImpl) broadcastMemberRemoved(chatID, userID uuid.UUID) {
 	d.broadcaster.RevokeUserFromChat(userID, chatID)
 	event := models.Event{
 		Type: models.EventMemberRemoved,

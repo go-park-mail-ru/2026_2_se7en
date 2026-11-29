@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -10,13 +11,15 @@ import (
 	"time"
 
 	"github.com/go-park-mail-ru/2026_2_se7en/config"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/postgres"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/media/router"
 )
 
 func TestHealthRoute(t *testing.T) {
-	handler := router.New("./uploads", slog.Default())
+	testDB := &postgres.DB{}
+	handler, _ := router.New(testDB, "./uploads", slog.Default())
 	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/health", nil))
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/health", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
 	}
@@ -110,9 +113,9 @@ func TestConfigLoadRejectsInvalidValues(t *testing.T) {
 	})
 }
 
-func TestConfigRequiresDatabaseURL(t *testing.T) {
-	t.Setenv("DATABASE_URL", "")
-	if _, err := config.Load(); err == nil {
+func TestStorageRequiresDatabaseURL(t *testing.T) {
+	if _, err := postgres.Connect(context.Background(), "", slog.Default()); err == nil {
 		t.Fatal("expected missing database URL error")
 	}
+	postgres.Close(nil)
 }

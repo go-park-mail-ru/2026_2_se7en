@@ -137,13 +137,9 @@ func (r *ChatRepositoryImpl) CreateMessage(ctx context.Context, userID, chatID u
 	var activeChatID uuid.UUID
 	const findMemberChat = `
 		select c.id
-		from app_user a
-		join user_in_chat uc on a.id = uc.user_id
-		join chat_role r on uc.role_id = r.id
-		join profile p on uc.user_id = p.user_id
+		from user_in_chat uc
 		join chat c on uc.chat_id = c.id
-		where a.id = $1
-			and a.deleted_at is null
+		where uc.user_id = $1
 			and c.id = $2
 			and c.deleted_at is null
 			and uc.deleted_at is null
@@ -228,7 +224,6 @@ func (r *ChatRepositoryImpl) MarkMessageRead(ctx context.Context, userID, chatID
 				select 1
 				from user_in_chat member
 				join chat c on c.id = member.chat_id and c.deleted_at is null
-				join app_user actor on actor.id = member.user_id and actor.deleted_at is null
 				where member.user_id = $1
 					and member.chat_id = $2
 					and member.deleted_at is null

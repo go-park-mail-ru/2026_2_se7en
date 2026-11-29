@@ -26,7 +26,7 @@ import (
 // @Failure      404 {object} httperrors.ErrorResponse
 // @Failure      500 {object} httperrors.ErrorResponse
 // @Router       /chats/{id}/messages [get]
-func (d *ChatDeliveryImpl) HandleGetListMessages(w http.ResponseWriter, r *http.Request) {
+func (d *ChatDeliveryHttpImpl) HandleGetListMessages(w http.ResponseWriter, r *http.Request) {
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {
 		httperrors.WriteError(w, httperrors.NewUnauthorized("Authorization required"))
@@ -101,7 +101,7 @@ func (d *ChatDeliveryImpl) HandleGetListMessages(w http.ResponseWriter, r *http.
 // @Failure      404 {object} httperrors.ErrorResponse
 // @Failure      500 {object} httperrors.ErrorResponse
 // @Router       /chats/{id}/messages [post]
-func (d *ChatDeliveryImpl) HandleCreateMessage(w http.ResponseWriter, r *http.Request, req *CreateMessageRequest) *httperrors.HTTPError {
+func (d *ChatDeliveryHttpImpl) HandleCreateMessage(w http.ResponseWriter, r *http.Request, req *CreateMessageRequest) *httperrors.HTTPError {
 
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {
@@ -149,7 +149,7 @@ func (d *ChatDeliveryImpl) HandleCreateMessage(w http.ResponseWriter, r *http.Re
 // @Failure      403 {object} httperrors.ErrorResponse
 // @Failure      404 {object} httperrors.ErrorResponse
 // @Router       /chats/{id}/messages/{message_id} [patch]
-func (d *ChatDeliveryImpl) HandleUpdateMessage(w http.ResponseWriter, r *http.Request, req *UpdateMessageRequest) *httperrors.HTTPError {
+func (d *ChatDeliveryHttpImpl) HandleUpdateMessage(w http.ResponseWriter, r *http.Request, req *UpdateMessageRequest) *httperrors.HTTPError {
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {
 		return httperrors.NewUnauthorized("Authorization required")
@@ -192,7 +192,7 @@ func (d *ChatDeliveryImpl) HandleUpdateMessage(w http.ResponseWriter, r *http.Re
 // @Failure      403 {object} httperrors.ErrorResponse
 // @Failure      404 {object} httperrors.ErrorResponse
 // @Router       /chats/{id}/messages/{message_id} [delete]
-func (d *ChatDeliveryImpl) HandleDeleteMessage(w http.ResponseWriter, r *http.Request) {
+func (d *ChatDeliveryHttpImpl) HandleDeleteMessage(w http.ResponseWriter, r *http.Request) {
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {
 		httperrors.WriteError(w, httperrors.NewUnauthorized("Authorization required"))

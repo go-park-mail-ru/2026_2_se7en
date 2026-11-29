@@ -21,7 +21,7 @@ func TestFileRepositoryCreate(t *testing.T) {
 	repo := NewFileRepository(pool, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	now := time.Now()
 	id := uuid.New()
-	pool.ExpectQuery("insert into file").WithArgs("/file.png", "avatar.png", "image/png").WillReturnRows(
+	pool.ExpectQuery("(?i)insert into file").WithArgs("/file.png", "avatar.png", "image/png").WillReturnRows(
 		pgxmock.NewRows([]string{"id", "url", "filename", "type", "created_at", "updated_at"}).AddRow(id, "/file.png", "avatar.png", "image/png", now, now),
 	)
 	file, err := repo.Create(context.Background(), "/file.png", "avatar.png", "image/png")
@@ -29,7 +29,7 @@ func TestFileRepositoryCreate(t *testing.T) {
 		t.Fatalf("Create() = %#v, %v", file, err)
 	}
 
-	pool.ExpectQuery("insert into file").WithArgs("u", "f", "t").WillReturnError(pgx.ErrNoRows)
+	pool.ExpectQuery("(?i)insert into file").WithArgs("u", "f", "t").WillReturnError(pgx.ErrNoRows)
 	if _, err := repo.Create(context.Background(), "u", "f", "t"); err == nil {
 		t.Fatal("expected database error")
 	}

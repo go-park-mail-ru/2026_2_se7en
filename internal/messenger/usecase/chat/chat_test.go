@@ -11,38 +11,37 @@ import (
 
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/models"
 	"github.com/google/uuid"
-
-	mediamodel "github.com/go-park-mail-ru/2026_2_se7en/internal/media/model"
 )
 
 type mockChatRepo struct {
-	items          []*models.ChatListItem
-	activeIDs      []uuid.UUID
-	detail         *models.ChatDetail
-	dialogStatus   models.DialogStatus
-	dialogID       uuid.UUID
-	members        []models.ChatMember
-	member         *models.ChatMember
-	messages       []models.Message
-	updatedMessage *models.Message
-	messageChanged bool
-	updateContent  string
-	deleteScope    string
-	isMember       bool
-	readChanged    bool
-	messageExists  bool
-	messageAuthor  uuid.UUID
-	authorErr      error
-	detailErr      error
-	err            error
-	called         bool
-	listCalled     bool
-	userID         uuid.UUID
-	detailChatID   uuid.UUID
-	limit          int
-	chatType       string
-	readChatID     uuid.UUID
-	readMessageID  uuid.UUID
+	items              []*models.ChatListItem
+	activeIDs          []uuid.UUID
+	detail             *models.ChatDetail
+	dialogStatus       models.DialogStatus
+	dialogID           uuid.UUID
+	members            []models.ChatMember
+	member             *models.ChatMember
+	messages           []models.Message
+	updatedMessage     *models.Message
+	messageChanged     bool
+	updateContent      string
+	deleteScope        string
+	isMember           bool
+	readChanged        bool
+	messageExists      bool
+	messageAuthor      uuid.UUID
+	updateAvatarCalled bool
+	authorErr          error
+	detailErr          error
+	err                error
+	called             bool
+	listCalled         bool
+	userID             uuid.UUID
+	detailChatID       uuid.UUID
+	limit              int
+	chatType           string
+	readChatID         uuid.UUID
+	readMessageID      uuid.UUID
 }
 
 func (m *mockChatRepo) IsMember(ctx context.Context, userID, chatID uuid.UUID) (*models.ChatMembership, error) {
@@ -92,9 +91,10 @@ func (m *mockChatRepo) UpdateGroup(ctx context.Context, userID, chatID uuid.UUID
 	return m.detail, m.err
 }
 
-func (m *mockChatRepo) UpdateGroupAvatar(context.Context, uuid.UUID, uuid.UUID, string, string, string) (*models.ChatDetail, error) {
+func (m *mockChatRepo) UpdateGroupAvatar(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) (*models.ChatDetail, *uuid.UUID, error) {
 	m.called = true
-	return m.detail, m.err
+	m.updateAvatarCalled = true
+	return m.detail, nil, m.err
 }
 
 func (m *mockChatRepo) DeleteChat(ctx context.Context, userID, chatID uuid.UUID) error {
@@ -173,24 +173,46 @@ func (m *mockChatRepo) GetMessageAuthor(ctx context.Context, chatID, messageID u
 }
 
 func newTestChatUsecase(repo *mockChatRepo) *ChatUsecaseImpl {
-	return NewChatUsecase(repo, testAvatarUsecase{}, slog.Default())
+	return NewChatUsecase(repo, testUserClient{}, testFileClient{}, slog.Default())
 }
 
-type testAvatarUsecase struct{}
+type testUserClient struct{}
 
-func (testAvatarUsecase) UploadAvatar(_ context.Context, upload *mediamodel.FileUpload) (string, string, error) {
+func (testUserClient) GetProfiles(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]*models.MemberProfile, error) {
+	profiles := make(map[uuid.UUID]*models.MemberProfile, len(ids))
+	for _, id := range ids {
+		profiles[id] = &models.MemberProfile{ID: id, UserID: id, Nickname: "test-user"}
+	}
+	return profiles, nil
+}
+
+func (testUserClient) FilterIDByQuery(_ context.Context, ids []uuid.UUID, _ string) ([]uuid.UUID, error) {
+	return ids, nil
+}
+
+type testFileClient struct {
+	err error
+}
+
+func (c testFileClient) UploadAvatar(_ context.Context, upload *models.FileUpload) (*models.File, error) {
+	if c.err != nil {
+		return nil, c.err
+	}
 	if upload == nil || upload.Reader == nil {
-		return "", "", errors.New("invalid upload")
+		return nil, errors.New("invalid upload")
 	}
-	switch upload.ContentType {
-	case "image/jpeg", "image/png", "image/webp":
-		return "/uploads/avatars/avatar.png", "avatar.png", nil
-	default:
-		return "", "", errors.New("invalid avatar type")
-	}
+	return &models.File{ID: uuid.New(), URL: "/uploads/avatars/avatar.png", Filename: "avatar.png", Type: upload.ContentType}, nil
 }
 
-func (testAvatarUsecase) RemoveAvatar(context.Context, string) error { return nil }
+func (testFileClient) GetFiles(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]*models.File, error) {
+	files := make(map[uuid.UUID]*models.File, len(ids))
+	for _, id := range ids {
+		files[id] = &models.File{ID: id, URL: "/uploads/test.png"}
+	}
+	return files, nil
+}
+
+func (testFileClient) DeleteFile(context.Context, uuid.UUID) error { return nil }
 
 func TestChatUsecase_MarkMessageReadReturnsTransition(t *testing.T) {
 	userID, chatID, messageID := uuid.New(), uuid.New(), uuid.New()
@@ -268,7 +290,7 @@ func TestChatUsecase_ValidGroupAndMessagesReachRepository(t *testing.T) {
 	userID, chatID, peerID := uuid.New(), uuid.New(), uuid.New()
 	name := strings.Repeat("я", 100)
 	description := strings.Repeat("я", 500)
-	repo := &mockChatRepo{messageExists: true}
+	repo := &mockChatRepo{messageExists: true, detail: &models.ChatDetail{Chat: &models.Chat{Type: "group"}}}
 	uc := newTestChatUsecase(repo)
 
 	if _, err := uc.CreateGroup(context.Background(), userID, name, &description, []uuid.UUID{peerID}); err != nil || !repo.called {
@@ -287,7 +309,7 @@ func TestChatUsecase_ValidGroupAndMessagesReachRepository(t *testing.T) {
 func TestChatUsecase_AddMemberReturnsCreatedMember(t *testing.T) {
 	userID, chatID, newUserID := uuid.New(), uuid.New(), uuid.New()
 	want := &models.ChatMember{UserID: newUserID, Role: "member"}
-	repo := &mockChatRepo{member: want}
+	repo := &mockChatRepo{member: want, detail: &models.ChatDetail{Chat: &models.Chat{Type: "group"}, Role: "admin"}}
 
 	got, err := newTestChatUsecase(repo).AddMember(context.Background(), userID, chatID, newUserID)
 	if err != nil || got != want || !repo.called {
@@ -434,7 +456,7 @@ func TestChatUsecase_DelegatesChatAndGroupOperations(t *testing.T) {
 	repo := &mockChatRepo{
 		isMember:  true,
 		activeIDs: []uuid.UUID{userID, peerID},
-		detail:    &models.ChatDetail{Chat: &models.Chat{ID: chatID}},
+		detail:    &models.ChatDetail{Chat: &models.Chat{ID: chatID, Type: "group"}, Role: "creator"},
 		member:    &models.ChatMember{UserID: peerID},
 	}
 	uc := newTestChatUsecase(repo)
@@ -513,17 +535,19 @@ func TestChatUsecase_CreateMessagePropagatesRepositoryError(t *testing.T) {
 
 func TestChatUsecase_UploadGroupAvatar(t *testing.T) {
 	t.Run("saves and attaches avatar", func(t *testing.T) {
-		repo := &mockChatRepo{detail: &models.ChatDetail{Chat: &models.Chat{ID: uuid.New()}}}
-		upload := &mediamodel.FileUpload{Reader: io.NopCloser(strings.NewReader("image")), Filename: "a.png", Size: 5, ContentType: "image/png"}
+		repo := &mockChatRepo{detail: &models.ChatDetail{Chat: &models.Chat{ID: uuid.New(), Type: "group"}, Role: "creator"}}
+		upload := &models.FileUpload{Reader: io.NopCloser(strings.NewReader("image")), Filename: "a.png", Size: 5, ContentType: "image/png"}
 		got, err := newTestChatUsecase(repo).UploadGroupAvatar(context.Background(), uuid.New(), uuid.New(), upload)
-		if err != nil || got != repo.detail || !repo.called {
+		if err != nil || got != repo.detail || !repo.called || repo.detail.IconURL == nil {
 			t.Fatalf("detail = %v, err = %v, called = %t", got, err, repo.called)
 		}
 	})
-	t.Run("rejects invalid upload", func(t *testing.T) {
-		repo := &mockChatRepo{}
-		got, err := newTestChatUsecase(repo).UploadGroupAvatar(context.Background(), uuid.New(), uuid.New(), &mediamodel.FileUpload{Reader: strings.NewReader("x"), Size: 1, ContentType: "text/plain"})
-		if err == nil || got != nil || repo.called {
+	t.Run("propagates media service error", func(t *testing.T) {
+		repo := &mockChatRepo{detail: &models.ChatDetail{Chat: &models.Chat{Type: "group"}, Role: "creator"}}
+		wantErr := errors.New("media service failed")
+		uc := NewChatUsecase(repo, testUserClient{}, testFileClient{err: wantErr}, slog.Default())
+		got, err := uc.UploadGroupAvatar(context.Background(), uuid.New(), uuid.New(), &models.FileUpload{Reader: strings.NewReader("x"), Size: 1, ContentType: "text/plain"})
+		if !errors.Is(err, wantErr) || got != nil || repo.updateAvatarCalled {
 			t.Fatalf("detail = %v, err = %v, called = %t", got, err, repo.called)
 		}
 	})

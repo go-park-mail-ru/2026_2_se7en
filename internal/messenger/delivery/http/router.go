@@ -2,7 +2,7 @@ package http
 
 import (
 	"log/slog"
-	http "net/http"
+	"net/http"
 
 	httpjson "github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/json"
 	chatdelivery "github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/delivery/http/chat"
@@ -13,11 +13,14 @@ type AuthMiddleware func(http.Handler) http.Handler
 type RouterDependencies struct {
 	AuthMiddleware AuthMiddleware
 	Logger         *slog.Logger
-	Chat           *chatdelivery.ChatDeliveryImpl
+	Chat           *chatdelivery.ChatDeliveryHttpImpl
 	WebSocket      *chatdelivery.WSHandler
 }
 
 func RegisterRoutes(mux *http.ServeMux, deps RouterDependencies) {
+	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
+		httpjson.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	})
 	mux.Handle("GET /chats", deps.AuthMiddleware(http.HandlerFunc(deps.Chat.HandleGetListUserChats)))
 	mux.Handle("GET /chats/{id}", deps.AuthMiddleware(http.HandlerFunc(deps.Chat.HandleGetChatDetail)))
 	mux.Handle("POST /chats/dialogs", deps.AuthMiddleware(httpjson.NewJSONDecoder(deps.Chat.HandleCreateDialog, deps.Logger)))

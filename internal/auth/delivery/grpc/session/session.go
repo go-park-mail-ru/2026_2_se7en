@@ -6,6 +6,7 @@ import (
 	"log/slog"
 
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/grpc/grpcerrors"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
 	authv1 "github.com/go-park-mail-ru/2026_2_se7en/proto/auth/v1"
 	"github.com/google/uuid"
@@ -41,11 +42,11 @@ func (d *SessionDeliveryGrpcImpl) CheckSession(ctx context.Context, request *aut
 	if err != nil {
 		if errors.Is(err, models.ErrSessionNotFound) {
 			d.log.DebugContext(ctx, "session expired or not found")
-			return nil, status.Error(codes.Unauthenticated, "invalid or expired session")
+			return nil, grpcerrors.ToStatus(err, "could not check session", grpcerrors.Rule{Target: models.ErrSessionNotFound, Code: codes.Unauthenticated, Message: "invalid or expired session"})
 		}
 
 		d.log.ErrorContext(ctx, "CheckSession failed", logger.Error(err))
-		return nil, status.Error(codes.Internal, "could not check session")
+		return nil, grpcerrors.ToStatus(err, "could not check session")
 	}
 
 	if sessionUser == nil || sessionUser.UserID == uuid.Nil || sessionUser.ExpiresAt.IsZero() {

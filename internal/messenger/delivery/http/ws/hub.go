@@ -167,10 +167,13 @@ func (h *Hub) DisconnectSession(sessionID uuid.UUID) uint32 {
 
 	h.mu.RUnlock()
 
+	var closed uint32
 	for _, c := range clients {
-		c.Close(websocket.CloseNormalClosure, "session logged out")
+		if c.Close(websocket.CloseNormalClosure, "session logged out") {
+			closed++
+		}
 	}
-	return uint32(len(clients))
+	return closed
 }
 
 func (h *Hub) Shutdown() {

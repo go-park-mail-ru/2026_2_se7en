@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/grpc/grpcerrors"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
 	authv1 "github.com/go-park-mail-ru/2026_2_se7en/proto/auth/v1"
 	"github.com/google/uuid"
@@ -63,7 +64,7 @@ func (d *UsersDeliveryGrpcImpl) GetProfiles(ctx context.Context, request *authv1
 		}
 		if err != nil {
 			d.log.ErrorContext(ctx, "GetProfiles failed", logger.Error(err))
-			return nil, status.Error(codes.Internal, "could not get profiles")
+			return nil, grpcerrors.ToStatus(err, "could not get profiles")
 		}
 
 		response.Profiles = append(response.Profiles, ModelToUserProfile(profile))
@@ -102,7 +103,7 @@ func (d *UsersDeliveryGrpcImpl) FilterIDByQuery(ctx context.Context, request *au
 		}
 		if err != nil {
 			d.log.ErrorContext(ctx, "FilterIDByQuery failed", logger.Error(err))
-			return nil, status.Error(codes.Internal, "could not filter user IDs")
+			return nil, grpcerrors.ToStatus(err, "could not filter user IDs")
 		}
 
 		if query == "" || strings.Contains(strings.ToLower(profile.Nickname), query) {

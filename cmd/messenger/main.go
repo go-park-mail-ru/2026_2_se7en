@@ -16,8 +16,7 @@ import (
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/csrf"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/postgres"
-	messengerrouter "github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/router"
-	authv1 "github.com/go-park-mail-ru/2026_2_se7en/proto/auth/v1"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/router"
 	"github.com/joho/godotenv"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -34,7 +33,6 @@ func run() error {
 	if err := godotenv.Load(); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("load .env: %w", err)
 	}
-
 	cfg, err := config.Load()
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)
@@ -44,7 +42,6 @@ func run() error {
 		return fmt.Errorf("init logger: %w", err)
 	}
 	slog.SetDefault(log)
-
 	csrfTokens, err := csrf.NewHMACHashToken(cfg.CSRFSecret)
 	if err != nil {
 		return fmt.Errorf("init csrf tokens: %w", err)
@@ -57,37 +54,32 @@ func run() error {
 		return fmt.Errorf("connect messenger database: %w", err)
 	}
 	defer postgres.Close(db)
-
-	authConnection, err := grpc.NewClient(
-		cfg.AuthGRPCTarget,
+	authConnection, err := grpc.NewClient(cfg.AuthGRPCTarget,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
-		grpc.WithUnaryInterceptor(grpcmiddleware.RequestIDUnaryClientInterceptor),
-	)
+		grpc.WithUnaryInterceptor(grpcmiddleware.RequestIDUnaryClientInterceptor))
 	if err != nil {
 		return fmt.Errorf("create auth client: %w", err)
 	}
 	defer authConnection.Close()
-
-	handler, hub, grpcServer := messengerrouter.New(
-		db,
-		authv1.NewSessionServiceClient(authConnection),
-		cfg.Origins,
-		csrfTokens,
-		log,
-	)
-	httpServer := &http.Server{
-		Addr:         cfg.Addr,
-		Handler:      handler,
-		ReadTimeout:  cfg.ReadTimeout,
-		WriteTimeout: cfg.WriteTimeout,
-		IdleTimeout:  cfg.IdleTimeout,
+	mediaConnection, err := grpc.NewClient(cfg.MediaGRPCTarget,
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithUnaryInterceptor(grpcmiddleware.RequestIDUnaryClientInterceptor))
+	if err != nil {
+		return fmt.Errorf("create media client: %w", err)
 	}
+	defer mediaConnection.Close()
+
+	handler, grpcServer, hub := router.New(db, authConnection, mediaConnection, cfg.Origins, csrfTokens, log)
+	httpServer := &http.Server{
+		Addr: cfg.Addr, Handler: handler,
+		ReadTimeout: cfg.ReadTimeout, WriteTimeout: cfg.WriteTimeout, IdleTimeout: cfg.IdleTimeout,
+	}
+
 	grpcListener, err := net.Listen("tcp", cfg.MessengerGRPCAddr)
 	if err != nil {
 		return fmt.Errorf("listen messenger grpc: %w", err)
 	}
 	defer grpcListener.Close()
-
 	serverErrors := make(chan error, 2)
 	go func() {
 		if err := grpcServer.Serve(grpcListener); err != nil {
@@ -100,20 +92,27 @@ func run() error {
 		}
 	}()
 	log.Info("messenger service started", "http_addr", cfg.Addr, "grpc_addr", cfg.MessengerGRPCAddr)
-
 	var serveErr error
 	select {
 	case <-ctx.Done():
 	case serveErr = <-serverErrors:
 		log.Error("messenger service stopped", logger.Error(serveErr))
 	}
-
+	hub.Shutdown()
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
 	defer cancel()
 	if err := httpServer.Shutdown(shutdownCtx); err != nil {
 		log.Error("messenger http shutdown failed", logger.Error(err))
 	}
-	hub.Shutdown()
-	grpcServer.GracefulStop()
+	grpcStopped := make(chan struct{})
+	go func() {
+		grpcServer.GracefulStop()
+		close(grpcStopped)
+	}()
+	select {
+	case <-grpcStopped:
+	case <-shutdownCtx.Done():
+		grpcServer.Stop()
+	}
 	return serveErr
 }

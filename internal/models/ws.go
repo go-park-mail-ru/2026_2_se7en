@@ -16,6 +16,8 @@ const (
 	EventTypingStopped  = "typing.stopped"
 	EventMessageCreated = "message.created"
 	EventMessageRead    = "message.read"
+	EventMessageUpdated = "message.updated"
+	EventMessageDeleted = "message.deleted"
 
 	ActionSubscribe       = "subscribe"
 	ActionUnsubscribe     = "unsubscribe"

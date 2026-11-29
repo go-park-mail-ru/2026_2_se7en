@@ -5,6 +5,10 @@ import (
 	"time"
 )
 
+type ChatActivityPayload struct {
+	ChatID uuid.UUID `json:"chat_id" format:"uuid"`
+}
+
 type MessagePreviewResponse struct {
 	ID        uuid.UUID `json:"id" format:"uuid"`
 	Content   *string   `json:"content,omitempty"`

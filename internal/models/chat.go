@@ -73,4 +73,6 @@ type Message struct {
 	Type             string
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
+	IsDeleted        bool
+	DeletedForMe     bool
 }

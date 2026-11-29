@@ -358,7 +358,10 @@ func (d *ChatDeliveryImpl) HandleRemoveMember(w http.ResponseWriter, r *http.Req
 
 	d.broadcastMemberRemoved(chatID, targetID)
 	d.broadcastChatActivity(r.Context(), chatID)
-	d.broadcaster.BroadcastToUsers([]uuid.UUID{targetID}, models.Event{Type: models.EventChatActivity, Payload: map[string]any{"chat_id": chatID}})
+	d.broadcaster.BroadcastToUsers([]uuid.UUID{targetID}, models.Event{
+		Type:    models.EventChatActivity,
+		Payload: ChatActivityPayload{ChatID: chatID},
+	})
 
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -402,7 +405,10 @@ func (d *ChatDeliveryImpl) HandleLeaveGroup(w http.ResponseWriter, r *http.Reque
 
 	d.broadcastMemberRemoved(chatID, userID)
 	d.broadcastChatActivity(r.Context(), chatID)
-	d.broadcaster.BroadcastToUsers([]uuid.UUID{userID}, models.Event{Type: models.EventChatActivity, Payload: map[string]any{"chat_id": chatID}})
+	d.broadcaster.BroadcastToUsers([]uuid.UUID{userID}, models.Event{
+		Type:    models.EventChatActivity,
+		Payload: ChatActivityPayload{ChatID: chatID},
+	})
 	w.WriteHeader(http.StatusNoContent)
 }
 

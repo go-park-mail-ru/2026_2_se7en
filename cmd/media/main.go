@@ -1,72 +1,64 @@
 package main
 
-// @title           Messenger API
-// @version         1.0
-// @description     API для мессенджера "Связь"
-// @BasePath /api/v1
-
-// @securityDefinitions.apikey SessionCookie
-// @in              cookie
-// @name            session_id
-// @description     Session ID
-
-// @externalDocs.description Документация проекта
-// @externalDocs.url https://github.com/go-park-mail-ru/2026_2_se7en
-
 import (
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 
 	"github.com/go-park-mail-ru/2026_2_se7en/config"
-	_ "github.com/go-park-mail-ru/2026_2_se7en/docs"
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/csrf"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/router"
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/storage"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/postgres"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/media/router"
 	"github.com/joho/godotenv"
 )
 
+const uploadDir = "./uploads"
+
 func main() {
-	if err := godotenv.Load(); err != nil && !errors.Is(err, os.ErrNotExist) {
-		fmt.Fprintf(os.Stderr, "Ошибка загрузки .env: %v\n", err)
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
+	}
+}
+
+func run() error {
+	if err := godotenv.Load(); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("load .env: %w", err)
 	}
 
 	cfg, err := config.Load()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "config error: %v\n", err)
-		os.Exit(1)
+		return fmt.Errorf("load config: %w", err)
 	}
 
 	log, err := logger.InitLogger(cfg.LogLevel)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "logger configuration error")
-		os.Exit(1)
+		return fmt.Errorf("init logger: %w", err)
 	}
 	slog.SetDefault(log)
 
-	csrfTokens, err := csrf.NewHMACHashToken(cfg.CSRFSecret)
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	db, err := postgres.Connect(ctx, cfg.DatabaseURL, log)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		return fmt.Errorf("connect media database: %w", err)
 	}
+	defer postgres.Close(db)
 
-	db, err := storage.Connect(context.Background(), cfg.DatabaseURL, log)
+	handler, grpcServer := router.New(db, uploadDir, log)
+	grpcListener, err := net.Listen("tcp", cfg.MediaGRPCAddr)
 	if err != nil {
-		log.Error("Unable to connect to database", logger.Error(err))
-		os.Exit(1)
+		return fmt.Errorf("listen media grpc: %w", err)
 	}
-	defer storage.Close(db)
-
-	handler, hub := router.New(db, cfg.Origins, log, csrfTokens)
-
-	server := &http.Server{
+	defer grpcListener.Close()
+	httpServer := &http.Server{
 		Addr:         cfg.Addr,
 		Handler:      handler,
 		ReadTimeout:  cfg.ReadTimeout,
@@ -74,28 +66,44 @@ func main() {
 		IdleTimeout:  cfg.IdleTimeout,
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
-
+	serverErrors := make(chan error, 2)
 	go func() {
-		log.Info("starting server", "addr", cfg.Addr)
-		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Error("server error", logger.Error(err))
-			os.Exit(1)
+		if err := grpcServer.Serve(grpcListener); err != nil {
+			serverErrors <- fmt.Errorf("media grpc server: %w", err)
+		}
+	}()
+	go func() {
+		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			serverErrors <- fmt.Errorf("media http server: %w", err)
 		}
 	}()
 
-	<-ctx.Done()
+	log.Info("media service started", "http_addr", cfg.Addr, "grpc_addr", cfg.MediaGRPCAddr)
 
-	log.Info("shutting down server...")
-
-	hub.Shutdown()
+	var serveErr error
+	select {
+	case <-ctx.Done():
+	case serveErr = <-serverErrors:
+		log.Error("media service stopped", logger.Error(serveErr))
+	}
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
 	defer cancel()
-	if err := server.Shutdown(shutdownCtx); err != nil {
-		log.Error("server shutdown error", logger.Error(err))
-	} else {
-		log.Info("server stopped gracefully")
+
+	if err := httpServer.Shutdown(shutdownCtx); err != nil {
+		log.Error("media http shutdown failed", logger.Error(err))
 	}
+
+	grpcStopped := make(chan struct{})
+	go func() {
+		grpcServer.GracefulStop()
+		close(grpcStopped)
+	}()
+	select {
+	case <-grpcStopped:
+	case <-shutdownCtx.Done():
+		grpcServer.Stop()
+	}
+
+	return serveErr
 }

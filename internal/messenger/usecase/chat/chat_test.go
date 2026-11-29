@@ -30,6 +30,7 @@ type mockChatRepo struct {
 	readChanged        bool
 	messageExists      bool
 	messageAuthor      uuid.UUID
+	replyToMessageID   *uuid.UUID
 	updateAvatarCalled bool
 	authorErr          error
 	detailErr          error
@@ -136,6 +137,7 @@ func (m *mockChatRepo) GetListMessages(ctx context.Context, userID, chatID uuid.
 
 func (m *mockChatRepo) CreateMessage(ctx context.Context, userID, chatID uuid.UUID, replyToMessageID, stickerID *uuid.UUID, content *string, messageType string) (*models.Message, error) {
 	m.called = true
+	m.replyToMessageID = replyToMessageID
 	if len(m.messages) > 0 {
 		return &m.messages[0], m.err
 	} else {
@@ -530,6 +532,37 @@ func TestChatUsecase_CreateMessagePropagatesRepositoryError(t *testing.T) {
 	message, err := newTestChatUsecase(repo).CreateMessage(context.Background(), uuid.New(), uuid.New(), nil, nil, nil, "text")
 	if message != nil || !errors.Is(err, want) {
 		t.Fatalf("message = %v, err = %v", message, err)
+	}
+}
+
+func TestChatUsecase_CreateMessageEnrichesReplyPreview(t *testing.T) {
+	replyID, authorID := uuid.New(), uuid.New()
+	repo := &mockChatRepo{messages: []models.Message{{
+		ReplyTo: &models.MessageReplyPreview{ID: replyID, UserID: authorID},
+	}}}
+
+	message, err := newTestChatUsecase(repo).CreateMessage(
+		context.Background(), uuid.New(), uuid.New(), &replyID, nil, nil, "text",
+	)
+	if err != nil || message == nil || repo.replyToMessageID == nil ||
+		*repo.replyToMessageID != replyID || message.ReplyTo == nil ||
+		message.ReplyTo.ID != replyID || message.ReplyTo.Nickname != "test-user" {
+		t.Fatalf("message=%+v forwarded reply=%v err=%v", message, repo.replyToMessageID, err)
+	}
+}
+
+func TestChatUsecase_GetListMessagesEnrichesReplyPreviews(t *testing.T) {
+	replyID, authorID := uuid.New(), uuid.New()
+	repo := &mockChatRepo{
+		messages: []models.Message{{
+			ReplyTo: &models.MessageReplyPreview{ID: replyID, UserID: authorID},
+		}},
+	}
+
+	messages, err := newTestChatUsecase(repo).GetListMessages(context.Background(), uuid.New(), uuid.New(), 20, nil)
+	if err != nil || len(messages) != 1 || messages[0].ReplyTo == nil ||
+		messages[0].ReplyTo.Nickname != "test-user" {
+		t.Fatalf("messages=%+v err=%v", messages, err)
 	}
 }
 

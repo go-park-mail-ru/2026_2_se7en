@@ -57,19 +57,24 @@ func ChatDetailDBToModel(db *ChatDetailDB) *models.ChatDetail {
 }
 
 func MessageDBToModel(db *MessageDB) models.Message {
+	var replyTo *models.MessageReplyPreview
+	if db.ReplyToMessageID != nil {
+		replyTo = &models.MessageReplyPreview{ID: *db.ReplyToMessageID}
+	}
+
 	return models.Message{
-		ID:               db.ID,
-		UserID:           db.UserID,
-		ChatID:           db.ChatID,
-		ReplyToMessageID: db.ReplyToMessageID,
-		StickerID:        db.StickerID,
-		Content:          db.Content,
-		IsEdited:         db.IsEdited,
-		IsRead:           db.IsRead,
-		Type:             db.Type,
-		CreatedAt:        db.CreatedAt,
-		UpdatedAt:        db.UpdatedAt,
-		IsDeleted:        db.IsDeleted,
-		DeletedForMe:     db.DeletedForMe,
+		ID:           db.ID,
+		UserID:       db.UserID,
+		ChatID:       db.ChatID,
+		ReplyTo:      replyTo,
+		StickerID:    db.StickerID,
+		Content:      db.Content,
+		IsEdited:     db.IsEdited,
+		IsRead:       db.IsRead,
+		Type:         db.Type,
+		CreatedAt:    db.CreatedAt,
+		UpdatedAt:    db.UpdatedAt,
+		IsDeleted:    db.IsDeleted,
+		DeletedForMe: db.DeletedForMe,
 	}
 }

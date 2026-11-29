@@ -80,17 +80,25 @@ type ChatMembership struct {
 }
 
 type Message struct {
-	ID               uuid.UUID
-	UserID           uuid.UUID
-	ChatID           uuid.UUID
-	ReplyToMessageID *uuid.UUID
-	StickerID        *uuid.UUID
-	Content          *string
-	IsEdited         bool
-	IsRead           bool
-	Type             string
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
-	IsDeleted        bool
-	DeletedForMe     bool
+	ID           uuid.UUID
+	UserID       uuid.UUID
+	ChatID       uuid.UUID
+	ReplyTo      *MessageReplyPreview
+	StickerID    *uuid.UUID
+	Content      *string
+	IsEdited     bool
+	IsRead       bool
+	Type         string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	IsDeleted    bool
+	DeletedForMe bool
+}
+
+type MessageReplyPreview struct {
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	Nickname  string
+	Content   *string
+	IsDeleted bool
 }

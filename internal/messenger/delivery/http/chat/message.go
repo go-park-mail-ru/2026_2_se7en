@@ -123,9 +123,13 @@ func (d *ChatDeliveryHttpImpl) HandleCreateMessage(w http.ResponseWriter, r *htt
 	}
 
 	response := MessageToResponse(*result)
+	broadcastResponse := response
+	if response.ReplyTo != nil {
+		broadcastResponse.ReplyTo = &MessageReplyResponse{ID: response.ReplyTo.ID}
+	}
 	d.broadcaster.BroadcastToChat(chatID, models.Event{
 		Type:    models.EventMessageCreated,
-		Payload: response,
+		Payload: broadcastResponse,
 	})
 	d.broadcastChatActivity(r.Context(), chatID)
 

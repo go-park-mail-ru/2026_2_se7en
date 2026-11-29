@@ -23,25 +23,26 @@ import (
 )
 
 type mockChatUsecase struct {
-	items           []*models.ChatListItem
-	detail          *models.ChatDetail
-	dialogStatus    models.DialogStatus
-	members         []models.ChatMember
-	member          *models.ChatMember
-	messages        []models.Message
-	messageChanged  bool
-	messageScope    string
-	messageContent  string
-	activeMemberIDs []uuid.UUID
-	isMember        bool
-	readChanged     bool
-	err             error
-	called          bool
-	userID          uuid.UUID
-	chatID          uuid.UUID
-	targetID        uuid.UUID
-	limit           int
-	chatType        string
+	items            []*models.ChatListItem
+	detail           *models.ChatDetail
+	dialogStatus     models.DialogStatus
+	members          []models.ChatMember
+	member           *models.ChatMember
+	messages         []models.Message
+	replyToMessageID *uuid.UUID
+	messageChanged   bool
+	messageScope     string
+	messageContent   string
+	activeMemberIDs  []uuid.UUID
+	isMember         bool
+	readChanged      bool
+	err              error
+	called           bool
+	userID           uuid.UUID
+	chatID           uuid.UUID
+	targetID         uuid.UUID
+	limit            int
+	chatType         string
 }
 
 type mockBroadcaster struct {
@@ -333,16 +334,48 @@ func TestChatDelivery_UpdateRoleAndRemoveMember(t *testing.T) {
 
 func TestChatDelivery_CreateMessageBroadcasts(t *testing.T) {
 	userID, chatID := uuid.New(), uuid.New()
-	content := "message"
-	uc := &mockChatUsecase{messages: []models.Message{{ID: uuid.New(), UserID: userID, ChatID: chatID, Content: &content, Type: "text"}}}
+	replyToID := uuid.New()
+	content, replyContent := "message", "quoted message"
+	uc := &mockChatUsecase{messages: []models.Message{{
+		ID:      uuid.New(),
+		UserID:  userID,
+		ChatID:  chatID,
+		Content: &content,
+		Type:    "text",
+		ReplyTo: &models.MessageReplyPreview{
+			ID:       replyToID,
+			UserID:   uuid.New(),
+			Nickname: "alex",
+			Content:  &replyContent,
+		},
+	}}}
 	b := &mockBroadcaster{}
 	req := httptest.NewRequest(http.MethodPost, "/chats/"+chatID.String()+"/messages", nil)
 	req.SetPathValue("id", chatID.String())
 	req = req.WithContext(middleware.NewAuthContext(req.Context(), userID))
 	rec := httptest.NewRecorder()
-	err := newTestChatDeliveryHttpImpl(uc, b).HandleCreateMessage(rec, req, &CreateMessageRequest{Content: &content, Type: "text"})
-	if err != nil || rec.Code != http.StatusCreated || !b.chatCalled || b.event.Type != models.EventMessageCreated {
-		t.Fatalf("status=%d err=%v event=%+v", rec.Code, err, b.event)
+	err := newTestChatDeliveryHttpImpl(uc, b).HandleCreateMessage(rec, req, &CreateMessageRequest{
+		ReplyToMessageID: &replyToID,
+		Content:          &content,
+		Type:             "text",
+	})
+	if err != nil || rec.Code != http.StatusCreated || !b.chatCalled ||
+		b.event.Type != models.EventMessageCreated || uc.replyToMessageID == nil ||
+		*uc.replyToMessageID != replyToID {
+		t.Fatalf("status=%d err=%v event=%+v reply=%v", rec.Code, err, b.event, uc.replyToMessageID)
+	}
+	broadcastMessage, ok := b.event.Payload.(MessageResponse)
+	if !ok || broadcastMessage.ReplyTo == nil || broadcastMessage.ReplyTo.ID != replyToID ||
+		broadcastMessage.ReplyTo.UserID != nil || broadcastMessage.ReplyTo.Nickname != "" ||
+		broadcastMessage.ReplyTo.IsDeleted != nil {
+		t.Fatalf("broadcast reply should contain only the target ID: %+v", b.event.Payload)
+	}
+	var response MessageResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	if response.ReplyTo == nil || response.ReplyTo.Content == nil || *response.ReplyTo.Content != replyContent {
+		t.Fatalf("HTTP response missing reply preview: %+v", response)
 	}
 }
 
@@ -667,6 +700,7 @@ func (m *mockChatUsecase) GetListMessages(context.Context, uuid.UUID, uuid.UUID,
 
 func (m *mockChatUsecase) CreateMessage(ctx context.Context, userID, chatID uuid.UUID, replyToMessageID, stickerID *uuid.UUID, content *string, messageType string) (*models.Message, error) {
 	m.called = true
+	m.replyToMessageID = replyToMessageID
 	if len(m.messages) > 0 {
 		return &m.messages[0], m.err
 	} else {
@@ -851,6 +885,31 @@ func TestMessageToResponseHidesDeletedContent(t *testing.T) {
 	})
 	if response.Content != nil || response.StickerID != nil || !response.IsDeleted {
 		t.Fatalf("deleted message response exposes content: %+v", response)
+	}
+}
+
+func TestMessageToResponseIncludesAndRedactsReplyPreview(t *testing.T) {
+	replyID, authorID := uuid.New(), uuid.New()
+	content := "quoted text"
+	response := MessageToResponse(models.Message{ReplyTo: &models.MessageReplyPreview{
+		ID: replyID, UserID: authorID, Nickname: "alex", Content: &content,
+	}})
+	if response.ReplyTo == nil || response.ReplyTo.ID != replyID || response.ReplyTo.UserID == nil ||
+		*response.ReplyTo.UserID != authorID || response.ReplyTo.Nickname != "alex" ||
+		response.ReplyTo.Content == nil || *response.ReplyTo.Content != content {
+		t.Fatalf("reply preview missing from response: %+v", response)
+	}
+
+	response = MessageToResponse(models.Message{ReplyTo: &models.MessageReplyPreview{ID: replyID}})
+	if response.ReplyTo != nil {
+		t.Fatalf("reply preview without author data should be omitted: %+v", response.ReplyTo)
+	}
+
+	response = MessageToResponse(models.Message{ReplyTo: &models.MessageReplyPreview{
+		ID: replyID, UserID: authorID, Nickname: "alex", Content: &content, IsDeleted: true,
+	}})
+	if response.ReplyTo == nil || response.ReplyTo.IsDeleted == nil || !*response.ReplyTo.IsDeleted || response.ReplyTo.Content != nil {
+		t.Fatalf("deleted reply preview exposes content: %+v", response.ReplyTo)
 	}
 }
 

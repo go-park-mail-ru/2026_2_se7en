@@ -343,6 +343,28 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "chat.MessageReplyResponse": {
+                "properties": {
+                    "content": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "is_deleted": {
+                        "type": "boolean"
+                    },
+                    "nickname": {
+                        "type": "string"
+                    },
+                    "user_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "chat.MessageResponse": {
                 "properties": {
                     "chat_id": {
@@ -372,9 +394,8 @@ const docTemplate = `{
                     "is_read": {
                         "type": "boolean"
                     },
-                    "reply_to_message_id": {
-                        "format": "uuid",
-                        "type": "string"
+                    "reply_to": {
+                        "$ref": "#/components/schemas/chat.MessageReplyResponse"
                     },
                     "sticker_id": {
                         "format": "uuid",

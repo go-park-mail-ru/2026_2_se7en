@@ -1,21 +1,4 @@
-create table if not exists app_user (
-    id uuid primary key default gen_random_uuid(),
-    email text not null,
-    password_hash text not null,
-    phone_number text,
-    created_at timestamptz not null default now(),
-    updated_at timestamptz not null default now(),
-    deleted_at timestamptz
-);
-
-create table if not exists file (
-    id uuid primary key default gen_random_uuid(),
-    url text not null,
-    filename text not null,
-    type text not null,
-    created_at timestamptz not null default now(),
-    updated_at timestamptz not null default now()
-);
+-- messenger: create tables for a new service database.
 
 create table if not exists chat_role (
     id uuid primary key default gen_random_uuid(),
@@ -24,39 +7,10 @@ create table if not exists chat_role (
     updated_at timestamptz not null default now()
 );
 
-create table if not exists profile (
-    id uuid primary key default gen_random_uuid(),
-    user_id uuid not null,
-    icon_id uuid,
-    nickname text not null,
-    first_name text not null,
-    last_name text,
-    bio text,
-    created_at timestamptz not null default now(),
-    updated_at timestamptz not null default now()
-);
-
-create table if not exists session (
-    id uuid primary key default gen_random_uuid(),
-    user_id uuid not null,
-    expires_at timestamptz not null,
-    created_at timestamptz not null default now(),
-    updated_at timestamptz not null default now()
-);
-
-create table if not exists user_contact (
-    id uuid primary key default gen_random_uuid(),
-    user_id uuid not null,
-    contact_user_id uuid not null,
-    pseudonym text,
-    created_at timestamptz not null default now(),
-    updated_at timestamptz not null default now()
-);
-
 create table if not exists chat (
     id uuid primary key default gen_random_uuid(),
     icon_id uuid,
-    name text not null,
+    name text,
     description text,
     type text not null,
     members_count integer not null default 0,
@@ -91,6 +45,7 @@ create table if not exists message (
     sticker_id uuid,
     content text,
     is_edited boolean not null default false,
+    is_read boolean not null default false,
     type text not null,
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
@@ -122,19 +77,3 @@ create table if not exists message_reaction (
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now()
 );
-
----- create above / drop below ----
-
-drop table if exists message_reaction;
-drop table if exists message_edit;
-drop table if exists attachment;
-drop table if exists message;
-drop table if exists sticker;
-drop table if exists user_in_chat;
-drop table if exists chat;
-drop table if exists user_contact;
-drop table if exists session;
-drop table if exists profile;
-drop table if exists chat_role;
-drop table if exists file;
-drop table if exists app_user;

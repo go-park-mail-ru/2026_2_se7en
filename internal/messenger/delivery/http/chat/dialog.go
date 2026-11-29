@@ -7,7 +7,7 @@ import (
 	httpjson "github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/json"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/middleware"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/model"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/models"
 	"github.com/google/uuid"
 )
 
@@ -25,7 +25,7 @@ import (
 // @Failure      404 {object} httperrors.ErrorResponse
 // @Failure      500 {object} httperrors.ErrorResponse
 // @Router       /chats/dialogs [post]
-func (d *ChatDeliveryImpl) HandleCreateDialog(w http.ResponseWriter, r *http.Request, req *CreateDialogRequest) *httperrors.HTTPError {
+func (d *ChatDeliveryHttpImpl) HandleCreateDialog(w http.ResponseWriter, r *http.Request, req *CreateDialogRequest) *httperrors.HTTPError {
 
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {
@@ -72,7 +72,7 @@ func (d *ChatDeliveryImpl) HandleCreateDialog(w http.ResponseWriter, r *http.Req
 // @Failure      404 {object} httperrors.ErrorResponse
 // @Failure      500 {object} httperrors.ErrorResponse
 // @Router       /chats/{id}/hide [post]
-func (d *ChatDeliveryImpl) HandleHideDialog(w http.ResponseWriter, r *http.Request) {
+func (d *ChatDeliveryHttpImpl) HandleHideDialog(w http.ResponseWriter, r *http.Request) {
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {
 		httperrors.WriteError(w, httperrors.NewUnauthorized("Authorization required"))

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/model"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/models"
 	"github.com/google/uuid"
 
 	mediamodel "github.com/go-park-mail-ru/2026_2_se7en/internal/media/model"

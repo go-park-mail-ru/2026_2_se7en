@@ -5,7 +5,7 @@ import (
 	"sync"
 
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/model"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/models"
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 )
@@ -156,7 +156,7 @@ func (h *Hub) BroadcastToUsers(userIDs []uuid.UUID, event models.Event) {
 	}
 }
 
-func (h *Hub) DisconnectSession(sessionID uuid.UUID) {
+func (h *Hub) DisconnectSession(sessionID uuid.UUID) uint32 {
 	h.mu.RLock()
 	clients := make([]*Client, 0)
 	for c := range h.clients {
@@ -167,9 +167,13 @@ func (h *Hub) DisconnectSession(sessionID uuid.UUID) {
 
 	h.mu.RUnlock()
 
+	var closed uint32
 	for _, c := range clients {
-		c.Close(websocket.CloseNormalClosure, "session logged out")
+		if c.Close(websocket.CloseNormalClosure, "session logged out") {
+			closed++
+		}
 	}
+	return closed
 }
 
 func (h *Hub) Shutdown() {

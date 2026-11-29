@@ -18,10 +18,10 @@ import (
 
 	httpjson "github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/json"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/middleware"
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/model"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/models"
 	"github.com/google/uuid"
 
-	authmodel "github.com/go-park-mail-ru/2026_2_se7en/internal/auth/model"
+	usersmodel "github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
 	mediamodel "github.com/go-park-mail-ru/2026_2_se7en/internal/media/model"
 )
 
@@ -102,7 +102,7 @@ func TestChatDelivery_CreateGroup(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/chats/groups", strings.NewReader(`{"name":"team","members":[]}`))
 	req = req.WithContext(middleware.NewAuthContext(req.Context(), userID))
 	rec := httptest.NewRecorder()
-	httpjson.NewJSONDecoder(newTestChatDelivery(uc, &mockBroadcaster{}).HandleCreateGroup, slog.Default()).ServeHTTP(rec, req)
+	httpjson.NewJSONDecoder(newTestChatDeliveryHttpImpl(uc, &mockBroadcaster{}).HandleCreateGroup, slog.Default()).ServeHTTP(rec, req)
 	if rec.Code != http.StatusCreated || !uc.called {
 		t.Fatalf("status = %d, called = %t, body = %s", rec.Code, uc.called, rec.Body.String())
 	}
@@ -134,7 +134,7 @@ func TestChatDelivery_UpdateGroupBroadcastsOnlyOnSuccess(t *testing.T) {
 			req.SetPathValue("id", chatID.String())
 			req = req.WithContext(middleware.NewAuthContext(req.Context(), userID))
 			rec := httptest.NewRecorder()
-			httpjson.NewJSONDecoder(newTestChatDelivery(uc, broadcaster).HandleUpdateGroup, slog.Default()).ServeHTTP(rec, req)
+			httpjson.NewJSONDecoder(newTestChatDeliveryHttpImpl(uc, broadcaster).HandleUpdateGroup, slog.Default()).ServeHTTP(rec, req)
 			if rec.Code != tc.wantStatus || broadcaster.chatCalled != tc.wantPublish {
 				t.Fatalf("status = %d, broadcast = %t, want status = %d, broadcast = %t", rec.Code, broadcaster.chatCalled, tc.wantStatus, tc.wantPublish)
 			}
@@ -151,14 +151,14 @@ func TestChatDelivery_AddMemberBroadcastsMemberAndActivity(t *testing.T) {
 	uc := &mockChatUsecase{member: &models.ChatMember{
 		UserID:  memberID,
 		Role:    "member",
-		Profile: &authmodel.Profile{FirstName: "Dima", LastName: &lastName, Nickname: "dima"},
+		Profile: &usersmodel.Profile{FirstName: "Dima", LastName: &lastName, Nickname: "dima"},
 	}}
 	broadcaster := &mockBroadcaster{onlineUsers: map[uuid.UUID]bool{memberID: true}}
 	req := httptest.NewRequest(http.MethodPost, "/chats/"+chatID.String()+"/members", strings.NewReader(fmt.Sprintf(`{"user_id":%q}`, memberID)))
 	req.SetPathValue("id", chatID.String())
 	req = req.WithContext(middleware.NewAuthContext(req.Context(), ownerID))
 	rec := httptest.NewRecorder()
-	httpjson.NewJSONDecoder(newTestChatDelivery(uc, broadcaster).HandleAddMember, slog.Default()).ServeHTTP(rec, req)
+	httpjson.NewJSONDecoder(newTestChatDeliveryHttpImpl(uc, broadcaster).HandleAddMember, slog.Default()).ServeHTTP(rec, req)
 	if rec.Code != http.StatusCreated || !uc.called {
 		t.Fatalf("status = %d, called = %t, body = %s", rec.Code, uc.called, rec.Body.String())
 	}
@@ -181,7 +181,7 @@ func TestChatDelivery_DeleteChatBroadcastsAndRemovesChat(t *testing.T) {
 	req = req.WithContext(middleware.NewAuthContext(req.Context(), userID))
 	rec := httptest.NewRecorder()
 
-	newTestChatDelivery(uc, broadcaster).HandleDeleteChat(rec, req)
+	newTestChatDeliveryHttpImpl(uc, broadcaster).HandleDeleteChat(rec, req)
 	if rec.Code != http.StatusNoContent || !uc.called || uc.userID != userID || uc.chatID != chatID {
 		t.Fatalf("status = %d, usecase called = %t, user = %s, chat = %s", rec.Code, uc.called, uc.userID, uc.chatID)
 	}
@@ -204,7 +204,7 @@ func TestChatDelivery_LeaveGroupRemovesCurrentUser(t *testing.T) {
 	req = req.WithContext(middleware.NewAuthContext(req.Context(), userID))
 	rec := httptest.NewRecorder()
 
-	newTestChatDelivery(uc, broadcaster).HandleLeaveGroup(rec, req)
+	newTestChatDeliveryHttpImpl(uc, broadcaster).HandleLeaveGroup(rec, req)
 	if rec.Code != http.StatusNoContent || !uc.called || uc.userID != userID || uc.chatID != chatID || uc.targetID != userID {
 		t.Fatalf("status = %d, usecase called = %t, actor = %s, chat = %s, target = %s", rec.Code, uc.called, uc.userID, uc.chatID, uc.targetID)
 	}
@@ -240,7 +240,7 @@ func TestChatDelivery_CreateDialogBroadcastsOnlyWhenVisibleForFirstTime(t *testi
 			req := httptest.NewRequest(http.MethodPost, "/chats/dialogs", strings.NewReader(fmt.Sprintf(`{"peer_id":%q}`, peerID)))
 			req = req.WithContext(middleware.NewAuthContext(req.Context(), userID))
 			rec := httptest.NewRecorder()
-			httpjson.NewJSONDecoder(newTestChatDelivery(uc, broadcaster).HandleCreateDialog, slog.Default()).ServeHTTP(rec, req)
+			httpjson.NewJSONDecoder(newTestChatDeliveryHttpImpl(uc, broadcaster).HandleCreateDialog, slog.Default()).ServeHTTP(rec, req)
 			if rec.Code != http.StatusOK || !uc.called {
 				t.Fatalf("status = %d, called = %t, body = %s", rec.Code, uc.called, rec.Body.String())
 			}
@@ -267,7 +267,7 @@ func TestChatDelivery_AddMemberRejectsZeroID(t *testing.T) {
 	req.SetPathValue("id", uuid.NewString())
 	req = req.WithContext(middleware.NewAuthContext(req.Context(), uuid.New()))
 	rec := httptest.NewRecorder()
-	httpjson.NewJSONDecoder(newTestChatDelivery(uc, &mockBroadcaster{}).HandleAddMember, slog.Default()).ServeHTTP(rec, req)
+	httpjson.NewJSONDecoder(newTestChatDeliveryHttpImpl(uc, &mockBroadcaster{}).HandleAddMember, slog.Default()).ServeHTTP(rec, req)
 	if rec.Code != http.StatusBadRequest || uc.called {
 		t.Fatalf("status = %d, called = %t, body = %s", rec.Code, uc.called, rec.Body.String())
 	}
@@ -281,7 +281,7 @@ func TestChatDelivery_HideDialog(t *testing.T) {
 	req.SetPathValue("id", chatID.String())
 	req = req.WithContext(middleware.NewAuthContext(req.Context(), userID))
 	rec := httptest.NewRecorder()
-	newTestChatDelivery(uc, b).HandleHideDialog(rec, req)
+	newTestChatDeliveryHttpImpl(uc, b).HandleHideDialog(rec, req)
 	if rec.Code != http.StatusNoContent || !uc.called || !b.revokeCalled || !b.userCalled {
 		t.Fatalf("status=%d uc=%t broadcaster=%+v", rec.Code, uc.called, b)
 	}
@@ -289,13 +289,13 @@ func TestChatDelivery_HideDialog(t *testing.T) {
 
 func TestChatDelivery_GetMembersMapsPresence(t *testing.T) {
 	userID, memberID, chatID := uuid.New(), uuid.New(), uuid.New()
-	uc := &mockChatUsecase{members: []models.ChatMember{{UserID: memberID, Role: "member", Profile: &authmodel.Profile{Nickname: "friend"}}}}
+	uc := &mockChatUsecase{members: []models.ChatMember{{UserID: memberID, Role: "member", Profile: &usersmodel.Profile{Nickname: "friend"}}}}
 	b := &mockBroadcaster{onlineUsers: map[uuid.UUID]bool{memberID: true}}
 	req := httptest.NewRequest(http.MethodGet, "/chats/"+chatID.String()+"/members", nil)
 	req.SetPathValue("id", chatID.String())
 	req = req.WithContext(middleware.NewAuthContext(req.Context(), userID))
 	rec := httptest.NewRecorder()
-	newTestChatDelivery(uc, b).HandleGetListMembers(rec, req)
+	newTestChatDeliveryHttpImpl(uc, b).HandleGetListMembers(rec, req)
 	var got ListMembersResponse
 	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &got) != nil || len(got.Items) != 1 || !got.Items[0].IsOnline || got.Items[0].Profile.Nickname != "friend" {
 		t.Fatalf("status=%d body=%s response=%+v", rec.Code, rec.Body.String(), got)
@@ -312,7 +312,7 @@ func TestChatDelivery_UpdateRoleAndRemoveMember(t *testing.T) {
 		req.SetPathValue("user_id", memberID.String())
 		req = req.WithContext(middleware.NewAuthContext(req.Context(), userID))
 		rec := httptest.NewRecorder()
-		if err := newTestChatDelivery(uc, b).HandleUpdateMemberRole(rec, req, &UpdateMemberRoleRequest{Role: "admin"}); err != nil || rec.Code != http.StatusOK || !b.chatCalled || b.event.Type != models.EventMemberUpdated {
+		if err := newTestChatDeliveryHttpImpl(uc, b).HandleUpdateMemberRole(rec, req, &UpdateMemberRoleRequest{Role: "admin"}); err != nil || rec.Code != http.StatusOK || !b.chatCalled || b.event.Type != models.EventMemberUpdated {
 			t.Fatalf("status=%d err=%v event=%+v", rec.Code, err, b.event)
 		}
 	})
@@ -324,7 +324,7 @@ func TestChatDelivery_UpdateRoleAndRemoveMember(t *testing.T) {
 		req.SetPathValue("user_id", memberID.String())
 		req = req.WithContext(middleware.NewAuthContext(req.Context(), userID))
 		rec := httptest.NewRecorder()
-		newTestChatDelivery(uc, b).HandleRemoveMember(rec, req)
+		newTestChatDeliveryHttpImpl(uc, b).HandleRemoveMember(rec, req)
 		if rec.Code != http.StatusNoContent || !uc.called || uc.targetID != memberID || !b.revokeCalled {
 			t.Fatalf("status=%d uc=%+v broadcaster=%+v", rec.Code, uc, b)
 		}
@@ -340,7 +340,7 @@ func TestChatDelivery_CreateMessageBroadcasts(t *testing.T) {
 	req.SetPathValue("id", chatID.String())
 	req = req.WithContext(middleware.NewAuthContext(req.Context(), userID))
 	rec := httptest.NewRecorder()
-	err := newTestChatDelivery(uc, b).HandleCreateMessage(rec, req, &CreateMessageRequest{Content: &content, Type: "text"})
+	err := newTestChatDeliveryHttpImpl(uc, b).HandleCreateMessage(rec, req, &CreateMessageRequest{Content: &content, Type: "text"})
 	if err != nil || rec.Code != http.StatusCreated || !b.chatCalled || b.event.Type != models.EventMessageCreated {
 		t.Fatalf("status=%d err=%v event=%+v", rec.Code, err, b.event)
 	}
@@ -373,7 +373,7 @@ func TestChatDelivery_UploadGroupAvatar(t *testing.T) {
 	req.SetPathValue("id", chatID.String())
 	req = req.WithContext(middleware.NewAuthContext(req.Context(), userID))
 	rec := httptest.NewRecorder()
-	newTestChatDelivery(uc, b).HandleUploadGroupAvatar(rec, req)
+	newTestChatDeliveryHttpImpl(uc, b).HandleUploadGroupAvatar(rec, req)
 	if rec.Code != http.StatusOK || !uc.called || !b.chatCalled {
 		t.Fatalf("status=%d called=%t body=%s", rec.Code, uc.called, rec.Body.String())
 	}
@@ -389,7 +389,7 @@ func TestChatDelivery_GetListMessagesRejectsInvalidCursor(t *testing.T) {
 	req.SetPathValue("id", uuid.NewString())
 	req = req.WithContext(middleware.NewAuthContext(req.Context(), uuid.New()))
 	rec := httptest.NewRecorder()
-	newTestChatDelivery(uc, &mockBroadcaster{}).HandleGetListMessages(rec, req)
+	newTestChatDeliveryHttpImpl(uc, &mockBroadcaster{}).HandleGetListMessages(rec, req)
 	if rec.Code != http.StatusBadRequest || uc.called {
 		t.Fatalf("status = %d, called = %t, body = %s", rec.Code, uc.called, rec.Body.String())
 	}
@@ -407,7 +407,7 @@ func TestChatDelivery_GetListMessagesIncludesReadState(t *testing.T) {
 	req = req.WithContext(middleware.NewAuthContext(req.Context(), userID))
 	rec := httptest.NewRecorder()
 
-	newTestChatDelivery(uc, &mockBroadcaster{}).HandleGetListMessages(rec, req)
+	newTestChatDeliveryHttpImpl(uc, &mockBroadcaster{}).HandleGetListMessages(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -428,48 +428,48 @@ func TestChatDelivery_BodyValidation(t *testing.T) {
 	tests := []struct {
 		name    string
 		body    string
-		handler func(*ChatDeliveryImpl) http.Handler
+		handler func(*ChatDeliveryHttpImpl) http.Handler
 	}{
-		{"dialog missing peer", `{}`, func(d *ChatDeliveryImpl) http.Handler {
+		{"dialog missing peer", `{}`, func(d *ChatDeliveryHttpImpl) http.Handler {
 			return httpjson.NewJSONDecoder(d.HandleCreateDialog, slog.Default())
 		}},
-		{"dialog self", fmt.Sprintf(`{"peer_id":%q}`, userID), func(d *ChatDeliveryImpl) http.Handler {
+		{"dialog self", fmt.Sprintf(`{"peer_id":%q}`, userID), func(d *ChatDeliveryHttpImpl) http.Handler {
 			return httpjson.NewJSONDecoder(d.HandleCreateDialog, slog.Default())
 		}},
-		{"group empty name", `{ "name": " " }`, func(d *ChatDeliveryImpl) http.Handler {
+		{"group empty name", `{ "name": " " }`, func(d *ChatDeliveryHttpImpl) http.Handler {
 			return httpjson.NewJSONDecoder(d.HandleCreateGroup, slog.Default())
 		}},
-		{"group long name", fmt.Sprintf(`{"name":%q}`, strings.Repeat("я", 101)), func(d *ChatDeliveryImpl) http.Handler {
+		{"group long name", fmt.Sprintf(`{"name":%q}`, strings.Repeat("я", 101)), func(d *ChatDeliveryHttpImpl) http.Handler {
 			return httpjson.NewJSONDecoder(d.HandleCreateGroup, slog.Default())
 		}},
-		{"group long description", fmt.Sprintf(`{"name":"Group","description":%q}`, strings.Repeat("я", 501)), func(d *ChatDeliveryImpl) http.Handler {
+		{"group long description", fmt.Sprintf(`{"name":"Group","description":%q}`, strings.Repeat("я", 501)), func(d *ChatDeliveryHttpImpl) http.Handler {
 			return httpjson.NewJSONDecoder(d.HandleCreateGroup, slog.Default())
 		}},
-		{"group duplicate members", fmt.Sprintf(`{"name":"Group","members":[%q,%q]}`, memberID, memberID), func(d *ChatDeliveryImpl) http.Handler {
+		{"group duplicate members", fmt.Sprintf(`{"name":"Group","members":[%q,%q]}`, memberID, memberID), func(d *ChatDeliveryHttpImpl) http.Handler {
 			return httpjson.NewJSONDecoder(d.HandleCreateGroup, slog.Default())
 		}},
-		{"group creator member", fmt.Sprintf(`{"name":"Group","members":[%q]}`, userID), func(d *ChatDeliveryImpl) http.Handler {
+		{"group creator member", fmt.Sprintf(`{"name":"Group","members":[%q]}`, userID), func(d *ChatDeliveryHttpImpl) http.Handler {
 			return httpjson.NewJSONDecoder(d.HandleCreateGroup, slog.Default())
 		}},
-		{"update no changes", `{}`, func(d *ChatDeliveryImpl) http.Handler {
+		{"update no changes", `{}`, func(d *ChatDeliveryHttpImpl) http.Handler {
 			return httpjson.NewJSONDecoder(d.HandleUpdateGroup, slog.Default())
 		}},
-		{"update description without flag", `{"name":"Group","description":"new"}`, func(d *ChatDeliveryImpl) http.Handler {
+		{"update description without flag", `{"name":"Group","description":"new"}`, func(d *ChatDeliveryHttpImpl) http.Handler {
 			return httpjson.NewJSONDecoder(d.HandleUpdateGroup, slog.Default())
 		}},
-		{"member missing id", `{}`, func(d *ChatDeliveryImpl) http.Handler {
+		{"member missing id", `{}`, func(d *ChatDeliveryHttpImpl) http.Handler {
 			return httpjson.NewJSONDecoder(d.HandleAddMember, slog.Default())
 		}},
-		{"member self", fmt.Sprintf(`{"user_id":%q}`, userID), func(d *ChatDeliveryImpl) http.Handler {
+		{"member self", fmt.Sprintf(`{"user_id":%q}`, userID), func(d *ChatDeliveryHttpImpl) http.Handler {
 			return httpjson.NewJSONDecoder(d.HandleAddMember, slog.Default())
 		}},
-		{"message empty content", `{"type":"text","content":""}`, func(d *ChatDeliveryImpl) http.Handler {
+		{"message empty content", `{"type":"text","content":""}`, func(d *ChatDeliveryHttpImpl) http.Handler {
 			return httpjson.NewJSONDecoder(d.HandleCreateMessage, slog.Default())
 		}},
-		{"message both fields", fmt.Sprintf(`{"type":"text","content":"hi","sticker_id":%q}`, stickerID), func(d *ChatDeliveryImpl) http.Handler {
+		{"message both fields", fmt.Sprintf(`{"type":"text","content":"hi","sticker_id":%q}`, stickerID), func(d *ChatDeliveryHttpImpl) http.Handler {
 			return httpjson.NewJSONDecoder(d.HandleCreateMessage, slog.Default())
 		}},
-		{"message long content", fmt.Sprintf(`{"type":"text","content":%q}`, strings.Repeat("я", 4097)), func(d *ChatDeliveryImpl) http.Handler {
+		{"message long content", fmt.Sprintf(`{"type":"text","content":%q}`, strings.Repeat("я", 4097)), func(d *ChatDeliveryHttpImpl) http.Handler {
 			return httpjson.NewJSONDecoder(d.HandleCreateMessage, slog.Default())
 		}},
 	}
@@ -480,7 +480,7 @@ func TestChatDelivery_BodyValidation(t *testing.T) {
 			req.SetPathValue("id", pathID)
 			req = req.WithContext(middleware.NewAuthContext(req.Context(), userID))
 			rec := httptest.NewRecorder()
-			tc.handler(newTestChatDelivery(uc, &mockBroadcaster{})).ServeHTTP(rec, req)
+			tc.handler(newTestChatDeliveryHttpImpl(uc, &mockBroadcaster{})).ServeHTTP(rec, req)
 			if rec.Code != http.StatusBadRequest || uc.called {
 				t.Fatalf("status = %d, called = %t, body = %s", rec.Code, uc.called, rec.Body.String())
 			}
@@ -496,7 +496,7 @@ func TestChatDelivery_GetListMessagesLimitValidation(t *testing.T) {
 			req.SetPathValue("id", uuid.NewString())
 			req = req.WithContext(middleware.NewAuthContext(req.Context(), uuid.New()))
 			rec := httptest.NewRecorder()
-			newTestChatDelivery(uc, &mockBroadcaster{}).HandleGetListMessages(rec, req)
+			newTestChatDeliveryHttpImpl(uc, &mockBroadcaster{}).HandleGetListMessages(rec, req)
 			if rec.Code != http.StatusBadRequest || uc.called {
 				t.Fatalf("status = %d, called = %t", rec.Code, uc.called)
 			}
@@ -534,7 +534,7 @@ func TestChatDelivery_GetChatDetailBranches(t *testing.T) {
 		return req
 	}
 	uc := &mockChatUsecase{}
-	delivery := newTestChatDelivery(uc, &mockBroadcaster{})
+	delivery := newTestChatDeliveryHttpImpl(uc, &mockBroadcaster{})
 	response := httptest.NewRecorder()
 	delivery.HandleGetChatDetail(response, request(chatID.String(), false))
 	if response.Code != http.StatusUnauthorized {
@@ -546,7 +546,7 @@ func TestChatDelivery_GetChatDetailBranches(t *testing.T) {
 		t.Fatalf("invalid id status = %d", response.Code)
 	}
 	response = httptest.NewRecorder()
-	d := newTestChatDelivery(uc, &mockBroadcaster{})
+	d := newTestChatDeliveryHttpImpl(uc, &mockBroadcaster{})
 	d.HandleGetChatDetail(response, request(uuid.Nil.String(), true))
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("nil id status = %d", response.Code)
@@ -568,7 +568,7 @@ func TestChatDelivery_GetChatDetailBranches(t *testing.T) {
 	uc.err = nil
 	uc.detail = &models.ChatDetail{Chat: &models.Chat{ID: chatID, Type: "dialog"}, PeerID: &peerID, Role: "member"}
 	broadcaster := &mockBroadcaster{onlineUsers: map[uuid.UUID]bool{peerID: true}}
-	d = newTestChatDelivery(uc, broadcaster)
+	d = newTestChatDeliveryHttpImpl(uc, broadcaster)
 	response = httptest.NewRecorder()
 	d.HandleGetChatDetail(response, request(chatID.String(), true))
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"is_online":true`) {
@@ -679,8 +679,8 @@ func (m *mockChatUsecase) MarkMessageRead(ctx context.Context, userID, chatID, m
 
 var _ ChatUsecase = (*mockChatUsecase)(nil)
 
-func newTestChatDelivery(uc *mockChatUsecase, broadcaster Broadcaster) *ChatDeliveryImpl {
-	return NewChatDelivery(uc, broadcaster, slog.Default())
+func newTestChatDeliveryHttpImpl(uc *mockChatUsecase, broadcaster Broadcaster) *ChatDeliveryHttpImpl {
+	return NewChatDeliveryHttpImpl(uc, broadcaster, slog.Default())
 }
 
 func performAuthenticatedChatRequest(target string, uc *mockChatUsecase, userID uuid.UUID) *httptest.ResponseRecorder {
@@ -688,7 +688,7 @@ func performAuthenticatedChatRequest(target string, uc *mockChatUsecase, userID 
 	req = req.WithContext(middleware.NewAuthContext(req.Context(), userID))
 	rec := httptest.NewRecorder()
 
-	newTestChatDelivery(uc, &mockBroadcaster{}).HandleGetListUserChats(rec, req)
+	newTestChatDeliveryHttpImpl(uc, &mockBroadcaster{}).HandleGetListUserChats(rec, req)
 	return rec
 }
 
@@ -697,7 +697,7 @@ func TestChatDelivery_HandleGetListUserChats_RequiresAuth(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/chats", nil)
 	rec := httptest.NewRecorder()
 
-	newTestChatDelivery(uc, &mockBroadcaster{}).HandleGetListUserChats(rec, req)
+	newTestChatDeliveryHttpImpl(uc, &mockBroadcaster{}).HandleGetListUserChats(rec, req)
 
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusUnauthorized)

@@ -1,6 +1,6 @@
 package chat
 
-import "github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/model"
+import "github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/models"
 
 func MessageToResponse(message models.Message) MessageResponse {
 	return MessageResponse{

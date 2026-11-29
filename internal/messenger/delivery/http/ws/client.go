@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/model"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/models"
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 )
@@ -60,14 +60,17 @@ func NewClient(parent context.Context, userID, sessionID uuid.UUID, conn *websoc
 	}
 }
 
-func (c *Client) Close(code int, reason string) {
+func (c *Client) Close(code int, reason string) bool {
+	closed := false
 	c.closeOnce.Do(func() {
+		closed = true
 		c.log.InfoContext(c.ctx, "websocket connection closed", logger.KeyCode, code)
 		c.cancel()
 		msg := websocket.FormatCloseMessage(code, reason)
 		_ = c.conn.WriteControl(websocket.CloseMessage, msg, time.Now().Add(writeTimeout))
 		_ = c.conn.Close()
 	})
+	return closed
 }
 
 func (c *Client) Send(event models.Event) {

@@ -7,6 +7,7 @@ services:
       POSTGRES_DB: auth
     volumes:
       - auth-db-data:/var/lib/postgresql/data
+      - ./migrations/auth/001_init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U auth -d auth"]
       interval: 5s
@@ -21,6 +22,7 @@ services:
       POSTGRES_DB: messenger
     volumes:
       - messenger-db-data:/var/lib/postgresql/data
+      - ./migrations/messenger/001_init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U messenger -d messenger"]
       interval: 5s
@@ -35,6 +37,7 @@ services:
       POSTGRES_DB: media
     volumes:
       - media-db-data:/var/lib/postgresql/data
+      - ./migrations/media/001_init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U media -d media"]
       interval: 5s

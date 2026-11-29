@@ -1,57 +1,67 @@
 package avatar
 
 import (
+	"bufio"
 	"context"
 	"errors"
+	"io"
 	"log/slog"
+	"net/http"
 
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/media/model"
+	models "github.com/go-park-mail-ru/2026_2_se7en/internal/media/model"
 )
 
-type AvatarUsecase interface {
-	UploadAvatar(ctx context.Context, file *models.FileUpload) (url string, filename string, err error)
-	RemoveAvatar(ctx context.Context, filename string) error
-}
-
 type AvatarUsecaseImpl struct {
-	log *slog.Logger
-
-	repo AvatarRepository
+	log   *slog.Logger
+	files FileUsecase
 }
 
-func NewAvatarUsecase(repo AvatarRepository, baseLog *slog.Logger) *AvatarUsecaseImpl {
+func NewAvatarUsecase(files FileUsecase, baseLog *slog.Logger) *AvatarUsecaseImpl {
 	return &AvatarUsecaseImpl{
-		log:  logger.Scope(baseLog, logger.LayerUsecase, logger.ModuleFile),
-		repo: repo,
+		log:   logger.Scope(baseLog, logger.LayerUsecase, logger.ModuleFile),
+		files: files,
 	}
 }
 
-func (uc *AvatarUsecaseImpl) UploadAvatar(ctx context.Context, file *models.FileUpload) (string, string, error) {
-	if file == nil || file.Reader == nil {
-		return "", "", errors.New("invalid avatar")
+func (uc *AvatarUsecaseImpl) UploadAvatar(ctx context.Context, upload *models.FileUpload) (*models.File, error) {
+	if upload == nil || upload.Reader == nil || upload.Size <= 0 {
+		return nil, models.ErrInvalidAvatar
 	}
-	if file.Size < 0 || file.Size > models.MaxAvatarSize {
-		return "", "", errors.New("file too large")
-	}
-	switch file.ContentType {
-	case "image/jpeg", "image/png", "image/webp":
-	default:
-		return "", "", errors.New("invalid avatar type")
+	if upload.Size > models.MaxAvatarSize {
+		return nil, models.ErrFileTooLarge
 	}
 
-	url, filename, err := uc.repo.Save(ctx, file)
+	buffered := bufio.NewReader(upload.Reader)
+	sample, err := buffered.Peek(512)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return nil, err
+	}
+
+	detectedType := http.DetectContentType(sample)
+	if detectedType != upload.ContentType {
+		return nil, models.ErrInvalidAvatar
+	}
+
+	var extension string
+	switch detectedType {
+	case "image/jpeg":
+		extension = ".jpg"
+	case "image/png":
+		extension = ".png"
+	case "image/webp":
+		extension = ".webp"
+	default:
+		return nil, models.ErrInvalidAvatar
+	}
+
+	validated := *upload
+	validated.Reader = buffered
+
+	file, err := uc.files.Upload(ctx, &validated, "avatars", extension)
 	if err != nil {
 		uc.log.ErrorContext(ctx, "UploadAvatar failed", logger.Error(err))
-		return "", "", err
+		return nil, err
 	}
-	return url, filename, nil
-}
-
-func (uc *AvatarUsecaseImpl) RemoveAvatar(ctx context.Context, filename string) error {
-	if err := uc.repo.Remove(ctx, filename); err != nil {
-		uc.log.ErrorContext(ctx, "RemoveAvatar failed", logger.Error(err))
-		return err
-	}
-	return nil
+	return file, nil
 }

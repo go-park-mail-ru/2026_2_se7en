@@ -7,11 +7,14 @@ import (
 	"github.com/google/uuid"
 )
 
+const MaxAvatarSize = 5 * 1024 * 1024
+
 type File struct {
 	ID        uuid.UUID
 	URL       string
 	Filename  string
 	Type      string
+	SizeBytes int64
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
@@ -22,5 +25,3 @@ type FileUpload struct {
 	Size        int64
 	ContentType string
 }
-
-const MaxAvatarSize = 5 * 1024 * 1024

@@ -4,8 +4,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-
-	authmodel "github.com/go-park-mail-ru/2026_2_se7en/internal/auth/model"
 )
 
 type MessagePreview struct {
@@ -53,10 +51,23 @@ const (
 	DialogRestored
 )
 
+type MemberProfile struct {
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	IconID    *uuid.UUID
+	Nickname  string
+	FirstName string
+	LastName  *string
+	Bio       *string
+	AvatarURL *string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
 type ChatMember struct {
 	UserID  uuid.UUID
 	Role    string
-	Profile *authmodel.Profile
+	Profile *MemberProfile
 }
 
 type ChatMembership struct {

@@ -13,8 +13,10 @@ import (
 	httpjson "github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/json"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/middleware"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/model"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/models"
 	"github.com/google/uuid"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 var (
@@ -31,15 +33,15 @@ type Broadcaster interface {
 	RemoveChat(chatID uuid.UUID)
 }
 
-type ChatDeliveryImpl struct {
+type ChatDeliveryHttpImpl struct {
 	log *slog.Logger
 
 	chatUsecase ChatUsecase
 	broadcaster Broadcaster
 }
 
-func NewChatDelivery(chatUsecase ChatUsecase, broadcaster Broadcaster, baseLog *slog.Logger) *ChatDeliveryImpl {
-	return &ChatDeliveryImpl{
+func NewChatDeliveryHttpImpl(chatUsecase ChatUsecase, broadcaster Broadcaster, baseLog *slog.Logger) *ChatDeliveryHttpImpl {
+	return &ChatDeliveryHttpImpl{
 		log:         logger.Scope(baseLog, logger.LayerDelivery, logger.ModuleChat),
 		chatUsecase: chatUsecase, broadcaster: broadcaster}
 }
@@ -60,7 +62,7 @@ func NewChatDelivery(chatUsecase ChatUsecase, broadcaster Broadcaster, baseLog *
 // @Failure 409 {object} httperrors.ErrorResponse
 // @Failure 500 {object} httperrors.ErrorResponse
 // @Router       /chats [get]
-func (d *ChatDeliveryImpl) HandleGetListUserChats(w http.ResponseWriter, r *http.Request) {
+func (d *ChatDeliveryHttpImpl) HandleGetListUserChats(w http.ResponseWriter, r *http.Request) {
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {
 		httperrors.WriteError(w, httperrors.NewUnauthorized("Authorization required"))
@@ -149,7 +151,7 @@ func (d *ChatDeliveryImpl) HandleGetListUserChats(w http.ResponseWriter, r *http
 // @Failure 404 {object} httperrors.ErrorResponse
 // @Failure 500 {object} httperrors.ErrorResponse
 // @Router       /chats/{id} [get]
-func (d *ChatDeliveryImpl) HandleGetChatDetail(w http.ResponseWriter, r *http.Request) {
+func (d *ChatDeliveryHttpImpl) HandleGetChatDetail(w http.ResponseWriter, r *http.Request) {
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {
 		httperrors.WriteError(w, httperrors.NewUnauthorized("Authorization required"))
@@ -191,7 +193,7 @@ func (d *ChatDeliveryImpl) HandleGetChatDetail(w http.ResponseWriter, r *http.Re
 // @Failure      404 {object} httperrors.ErrorResponse
 // @Failure      500 {object} httperrors.ErrorResponse
 // @Router       /chats/{id} [delete]
-func (d *ChatDeliveryImpl) HandleDeleteChat(w http.ResponseWriter, r *http.Request) {
+func (d *ChatDeliveryHttpImpl) HandleDeleteChat(w http.ResponseWriter, r *http.Request) {
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {
 		httperrors.WriteError(w, httperrors.NewUnauthorized("Authorization required"))
@@ -288,6 +290,12 @@ func parseChatPagination(q url.Values) (*time.Time, uuid.UUID, error) {
 
 func mapChatError(err error) *httperrors.HTTPError {
 	switch {
+	case status.Code(err) == codes.Unavailable:
+		return httperrors.NewServiceUnavailable("Dependent service is unavailable", err)
+	case status.Code(err) == codes.DeadlineExceeded:
+		return httperrors.NewGatewayTimeout("Dependent service timed out", err)
+	case status.Code(err) == codes.InvalidArgument:
+		return httperrors.NewBadRequest("Invalid request", nil)
 	case errors.Is(err, errInvalidChatLimit):
 		return httperrors.NewBadRequest("Invalid limit", []httperrors.ErrorDetail{{Field: "limit", Reason: "Limit must be >= 1"}})
 	case errors.Is(err, errInvalidChatType):
@@ -307,7 +315,7 @@ func mapChatError(err error) *httperrors.HTTPError {
 	}
 }
 
-func (d *ChatDeliveryImpl) broadcastChatActivity(ctx context.Context, chatID uuid.UUID) {
+func (d *ChatDeliveryHttpImpl) broadcastChatActivity(ctx context.Context, chatID uuid.UUID) {
 	userIDs, err := d.chatUsecase.GetActiveMemberIDs(ctx, chatID)
 	if err != nil {
 		return
@@ -315,7 +323,7 @@ func (d *ChatDeliveryImpl) broadcastChatActivity(ctx context.Context, chatID uui
 	d.broadcaster.BroadcastToUsers(userIDs, models.Event{Type: models.EventChatActivity, Payload: map[string]any{"chat_id": chatID}})
 }
 
-func (d *ChatDeliveryImpl) chatOnline(chat *models.Chat, peerID *uuid.UUID) *bool {
+func (d *ChatDeliveryHttpImpl) chatOnline(chat *models.Chat, peerID *uuid.UUID) *bool {
 	if chat == nil || chat.Type != "dialog" || peerID == nil {
 		return nil
 	}

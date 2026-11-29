@@ -2,7 +2,7 @@ package http
 
 import (
 	"log/slog"
-	http "net/http"
+	"net/http"
 
 	httpjson "github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/json"
 	chatdelivery "github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/delivery/http/chat"
@@ -13,7 +13,7 @@ type AuthMiddleware func(http.Handler) http.Handler
 type RouterDependencies struct {
 	AuthMiddleware AuthMiddleware
 	Logger         *slog.Logger
-	Chat           *chatdelivery.ChatDeliveryImpl
+	Chat           *chatdelivery.ChatDeliveryHttpImpl
 	WebSocket      *chatdelivery.WSHandler
 }
 

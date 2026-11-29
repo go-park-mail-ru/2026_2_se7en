@@ -1,8 +1,9 @@
 package chat
 
 import (
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/delivery/httperrors"
 	"net/http"
+
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/delivery/httperrors"
 
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/middleware"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/models"
@@ -123,9 +124,13 @@ func (d *ChatDeliveryImpl) HandleCreateMessage(w http.ResponseWriter, r *http.Re
 	}
 
 	response := MessageToResponse(*result)
+	broadcastResponse := response
+	if response.ReplyTo != nil {
+		broadcastResponse.ReplyTo = &MessageReplyResponse{ID: response.ReplyTo.ID}
+	}
 	d.broadcaster.BroadcastToChat(chatID, models.Event{
 		Type:    models.EventMessageCreated,
-		Payload: response,
+		Payload: broadcastResponse,
 	})
 	d.broadcastChatActivity(r.Context(), chatID)
 

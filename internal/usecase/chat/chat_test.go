@@ -15,33 +15,34 @@ import (
 )
 
 type mockChatRepo struct {
-	items          []*models.ChatListItem
-	activeIDs      []uuid.UUID
-	detail         *models.ChatDetail
-	dialogStatus   models.DialogStatus
-	dialogID       uuid.UUID
-	members        []models.ChatMember
-	member         *models.ChatMember
-	messages       []models.Message
-	updatedMessage *models.Message
-	messageChanged bool
-	updateContent  string
-	deleteScope    string
-	isMember       bool
-	readChanged    bool
-	messageExists  bool
-	messageAuthor  uuid.UUID
-	authorErr      error
-	detailErr      error
-	err            error
-	called         bool
-	listCalled     bool
-	userID         uuid.UUID
-	detailChatID   uuid.UUID
-	limit          int
-	chatType       string
-	readChatID     uuid.UUID
-	readMessageID  uuid.UUID
+	items            []*models.ChatListItem
+	activeIDs        []uuid.UUID
+	detail           *models.ChatDetail
+	dialogStatus     models.DialogStatus
+	dialogID         uuid.UUID
+	members          []models.ChatMember
+	member           *models.ChatMember
+	messages         []models.Message
+	updatedMessage   *models.Message
+	messageChanged   bool
+	updateContent    string
+	deleteScope      string
+	isMember         bool
+	readChanged      bool
+	messageExists    bool
+	messageAuthor    uuid.UUID
+	replyToMessageID *uuid.UUID
+	authorErr        error
+	detailErr        error
+	err              error
+	called           bool
+	listCalled       bool
+	userID           uuid.UUID
+	detailChatID     uuid.UUID
+	limit            int
+	chatType         string
+	readChatID       uuid.UUID
+	readMessageID    uuid.UUID
 }
 
 func (m *mockChatRepo) IsMember(ctx context.Context, userID, chatID uuid.UUID) (*models.ChatMembership, error) {
@@ -135,6 +136,7 @@ func (m *mockChatRepo) GetListMessages(ctx context.Context, userID, chatID uuid.
 
 func (m *mockChatRepo) CreateMessage(ctx context.Context, userID, chatID uuid.UUID, replyToMessageID, stickerID *uuid.UUID, content *string, messageType string) (*models.Message, error) {
 	m.called = true
+	m.replyToMessageID = replyToMessageID
 	if len(m.messages) > 0 {
 		return &m.messages[0], m.err
 	} else {
@@ -491,6 +493,28 @@ func TestChatUsecase_CreateMessagePropagatesRepositoryError(t *testing.T) {
 	message, err := newTestChatUsecase(repo).CreateMessage(context.Background(), uuid.New(), uuid.New(), nil, nil, nil, "text")
 	if message != nil || !errors.Is(err, want) {
 		t.Fatalf("message = %v, err = %v", message, err)
+	}
+}
+
+func TestChatUsecase_CreateMessageForwardsReplyTarget(t *testing.T) {
+	replyID := uuid.New()
+	repo := &mockChatRepo{messages: []models.Message{{
+		ReplyTo: &models.MessageReplyPreview{ID: replyID},
+	}}}
+
+	message, err := newTestChatUsecase(repo).CreateMessage(
+		context.Background(),
+		uuid.New(),
+		uuid.New(),
+		&replyID,
+		nil,
+		nil,
+		"text",
+	)
+	if err != nil || message == nil || repo.replyToMessageID == nil ||
+		*repo.replyToMessageID != replyID || message.ReplyTo == nil ||
+		message.ReplyTo.ID != replyID {
+		t.Fatalf("message=%+v forwarded reply=%v err=%v", message, repo.replyToMessageID, err)
 	}
 }
 

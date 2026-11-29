@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/grpc/grpcerrors"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
 	models "github.com/go-park-mail-ru/2026_2_se7en/internal/media/model"
 	mediav1 "github.com/go-park-mail-ru/2026_2_se7en/proto/media/v1"
@@ -53,10 +54,14 @@ func (d *FileDeliveryGrpcImpl) UploadAvatar(ctx context.Context, request *mediav
 		case errors.Is(err, models.ErrInvalidAvatar),
 			errors.Is(err, models.ErrInvalidFile),
 			errors.Is(err, models.ErrFileTooLarge):
-			return nil, status.Error(codes.InvalidArgument, err.Error())
+			return nil, grpcerrors.ToStatus(err, "could not upload avatar",
+				grpcerrors.Rule{Target: models.ErrInvalidAvatar, Code: codes.InvalidArgument, Message: models.ErrInvalidAvatar.Error()},
+				grpcerrors.Rule{Target: models.ErrInvalidFile, Code: codes.InvalidArgument, Message: models.ErrInvalidFile.Error()},
+				grpcerrors.Rule{Target: models.ErrFileTooLarge, Code: codes.InvalidArgument, Message: models.ErrFileTooLarge.Error()},
+			)
 		default:
 			d.log.ErrorContext(ctx, "UploadAvatar failed", logger.Error(err))
-			return nil, status.Error(codes.Internal, "could not upload avatar")
+			return nil, grpcerrors.ToStatus(err, "could not upload avatar")
 		}
 	}
 
@@ -85,7 +90,7 @@ func (d *FileDeliveryGrpcImpl) GetFiles(ctx context.Context, request *mediav1.Ba
 	files, err := d.files.GetFiles(ctx, ids)
 	if err != nil {
 		d.log.ErrorContext(ctx, "GetFiles failed", logger.Error(err))
-		return nil, status.Error(codes.Internal, "could not get files")
+		return nil, grpcerrors.ToStatus(err, "could not get files")
 	}
 
 	response := &mediav1.BatchGetFilesResponse{
@@ -110,7 +115,7 @@ func (d *FileDeliveryGrpcImpl) DeleteFile(ctx context.Context, request *mediav1.
 	deleted, err := d.files.DeleteFile(ctx, id)
 	if err != nil {
 		d.log.ErrorContext(ctx, "DeleteFile failed", logger.Error(err))
-		return nil, status.Error(codes.Internal, "could not delete file")
+		return nil, grpcerrors.ToStatus(err, "could not delete file")
 	}
 	return &mediav1.DeleteFileResponse{
 		Deleted: deleted,

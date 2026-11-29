@@ -4,7 +4,7 @@ import (
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/httperrors"
 	"strings"
 
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/delivery/http/validation"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/validation"
 )
 
 func (r *LoginRequest) IsValid() []httperrors.ErrorDetail {

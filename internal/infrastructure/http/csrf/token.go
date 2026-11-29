@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/models"
+	"github.com/google/uuid"
 )
 
 const MinSecretLength = 32
@@ -26,11 +26,11 @@ func NewHMACHashToken(secret string) (*HashToken, error) {
 	return &HashToken{secret: []byte(secret)}, nil
 }
 
-func (t *HashToken) Create(session *models.Session, expiresAt int64) string {
-	return hex.EncodeToString(t.signature(session, expiresAt)) + ":" + strconv.FormatInt(expiresAt, 10)
+func (t *HashToken) Create(sessionID, userID uuid.UUID, expiresAt int64) string {
+	return hex.EncodeToString(t.signature(sessionID, userID, expiresAt)) + ":" + strconv.FormatInt(expiresAt, 10)
 }
 
-func (t *HashToken) Check(session *models.Session, token string) error {
+func (t *HashToken) Check(sessionID, userID uuid.UUID, token string) error {
 	parts := strings.Split(token, ":")
 	if len(parts) != 2 {
 		return errors.New("invalid CSRF token format")
@@ -43,15 +43,15 @@ func (t *HashToken) Check(session *models.Session, token string) error {
 		return errors.New("CSRF token expired")
 	}
 	signature, err := hex.DecodeString(parts[0])
-	if err != nil || len(signature) != sha256.Size || !hmac.Equal(signature, t.signature(session, expiresAt)) {
+	if err != nil || len(signature) != sha256.Size || !hmac.Equal(signature, t.signature(sessionID, userID, expiresAt)) {
 		return errors.New("invalid CSRF token signature")
 	}
 	return nil
 }
 
-func (t *HashToken) signature(session *models.Session, expiresAt int64) []byte {
+func (t *HashToken) signature(sessionID, userID uuid.UUID, expiresAt int64) []byte {
 	mac := hmac.New(sha256.New, t.secret)
-	data := fmt.Sprintf("%s:%s:%d", session.ID, session.UserID, expiresAt)
+	data := fmt.Sprintf("%s:%s:%d", sessionID, userID, expiresAt)
 	mac.Write([]byte(data))
 	return mac.Sum(nil)
 }

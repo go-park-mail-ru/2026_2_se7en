@@ -13,7 +13,7 @@ import (
 	context "context"
 	reflect "reflect"
 
-	models "github.com/go-park-mail-ru/2026_2_se7en/internal/auth/model"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
 	uuid "github.com/google/uuid"
 	gomock "go.uber.org/mock/gomock"
 )
@@ -110,10 +110,10 @@ func (m *MockUserRepository) EXPECT() *MockUserRepositoryMockRecorder {
 }
 
 // FindByNickname mocks base method.
-func (m *MockUserRepository) FindByNickname(ctx context.Context, nickname string) (*models.User, error) {
+func (m *MockUserRepository) FindByNickname(ctx context.Context, nickname string) (*models.Profile, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "FindByNickname", ctx, nickname)
-	ret0, _ := ret[0].(*models.User)
+	ret0, _ := ret[0].(*models.Profile)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }

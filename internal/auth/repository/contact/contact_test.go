@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/model"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
 )
 
 func TestContactRepository_CreateContact_Success(t *testing.T) {
@@ -137,10 +137,7 @@ func TestContactRepository_GetContactsList_Success(t *testing.T) {
 		"user_id", "contact_user_id", "pseudonym", "created_at", "updated_at",
 		"p_id", "p_user_id", "p_icon_id", "avatar_url", "p_nickname", "p_first_name",
 		"p_last_name", "p_bio", "p_created_at", "p_updated_at",
-	}).AddRow(
-		userID, contactUserID, nil, now, now,
-		profileID, contactUserID, &iconID, &avatarURL, "testnick", "John", &lastName, &bio, now, now,
-	)
+	}).AddRow(userID, contactUserID, nil, now, now, profileID, contactUserID, &iconID, &avatarURL, "testnick", "John", &lastName, &bio, now, now)
 
 	mockPool.ExpectQuery("SELECT uc.user_id, uc.contact_user_id").
 		WithArgs(userID, 20, 0, "").

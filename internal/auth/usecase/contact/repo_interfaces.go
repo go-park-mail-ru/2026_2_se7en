@@ -5,7 +5,7 @@ package contact
 import (
 	"context"
 
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/model"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
 	"github.com/google/uuid"
 )
 
@@ -16,5 +16,5 @@ type ContactRepository interface {
 }
 
 type UserRepository interface {
-	FindByNickname(ctx context.Context, nickname string) (*models.User, error)
+	FindByNickname(ctx context.Context, nickname string) (*models.Profile, error)
 }

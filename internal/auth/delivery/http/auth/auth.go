@@ -5,28 +5,29 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/cookie"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/httperrors"
 	httpjson "github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/json"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/middleware"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
 	"github.com/google/uuid"
 
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/model"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
 )
 
 type SessionDisconnecter interface {
 	DisconnectSession(sessionID uuid.UUID)
 }
 
-type AuthDeliveryImpl struct {
+type AuthDeliveryHttpImpl struct {
 	log *slog.Logger
 
 	authUsecase         AuthUsecase
 	sessionDisconnecter SessionDisconnecter
 }
 
-func NewAuthDelivery(authUsecase AuthUsecase, disconnecter SessionDisconnecter, baseLog *slog.Logger) *AuthDeliveryImpl {
-	return &AuthDeliveryImpl{
+func NewAuthDeliveryHttpImpl(authUsecase AuthUsecase, disconnecter SessionDisconnecter, baseLog *slog.Logger) *AuthDeliveryHttpImpl {
+	return &AuthDeliveryHttpImpl{
 		log: logger.Scope(baseLog, logger.LayerDelivery, logger.ModuleAuth),
 
 		authUsecase:         authUsecase,
@@ -47,7 +48,7 @@ func NewAuthDelivery(authUsecase AuthUsecase, disconnecter SessionDisconnecter, 
 // @Failure 409 {object} httperrors.ErrorResponse
 // @Failure 500 {object} httperrors.ErrorResponse
 // @Router       /auth/login [post]
-func (d *AuthDeliveryImpl) HandleLogin(w http.ResponseWriter, r *http.Request, req *LoginRequest) *httperrors.HTTPError {
+func (d *AuthDeliveryHttpImpl) HandleLogin(w http.ResponseWriter, r *http.Request, req *LoginRequest) *httperrors.HTTPError {
 
 	result, err := d.authUsecase.Login(r.Context(), req.Email, req.Password)
 	if err != nil {
@@ -59,7 +60,7 @@ func (d *AuthDeliveryImpl) HandleLogin(w http.ResponseWriter, r *http.Request, r
 		return httperrors.NewInternalError("Something went wrong", err)
 	}
 
-	middleware.SetSessionCookie(w, r, result.SessionID.String())
+	cookie.SetSessionCookie(w, r, result.SessionID.String(), models.SessionTTL)
 
 	response := ModelToUserResponse(result.User)
 	httpjson.WriteJSON(w, http.StatusOK, response)
@@ -78,8 +79,8 @@ func (d *AuthDeliveryImpl) HandleLogin(w http.ResponseWriter, r *http.Request, r
 // @Failure 409 {object} httperrors.ErrorResponse
 // @Failure 500 {object} httperrors.ErrorResponse
 // @Router       /auth/logout [post]
-func (d *AuthDeliveryImpl) HandleLogout(w http.ResponseWriter, r *http.Request) {
-	cookie, err := r.Cookie(middleware.SessionCookieName)
+func (d *AuthDeliveryHttpImpl) HandleLogout(w http.ResponseWriter, r *http.Request) {
+	sessionCookie, err := r.Cookie(cookie.SessionCookieName)
 	if err != nil {
 		d.log.ErrorContext(r.Context(), "HandleLogout failed", logger.Error(err))
 
@@ -87,7 +88,7 @@ func (d *AuthDeliveryImpl) HandleLogout(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	sessionID, err := uuid.Parse(cookie.Value)
+	sessionID, err := uuid.Parse(sessionCookie.Value)
 	if err != nil {
 		d.log.ErrorContext(r.Context(), "HandleLogout failed", logger.Error(err))
 
@@ -104,7 +105,7 @@ func (d *AuthDeliveryImpl) HandleLogout(w http.ResponseWriter, r *http.Request) 
 
 	d.sessionDisconnecter.DisconnectSession(sessionID)
 
-	middleware.ClearSessionCookie(w, r)
+	cookie.ClearSessionCookie(w, r)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -120,7 +121,7 @@ func (d *AuthDeliveryImpl) HandleLogout(w http.ResponseWriter, r *http.Request) 
 // @Failure 409 {object} httperrors.ErrorResponse
 // @Failure 500 {object} httperrors.ErrorResponse
 // @Router       /auth/me [get]
-func (d *AuthDeliveryImpl) HandleMe(w http.ResponseWriter, r *http.Request) {
+func (d *AuthDeliveryHttpImpl) HandleMe(w http.ResponseWriter, r *http.Request) {
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {
 		httperrors.WriteError(w, httperrors.NewUnauthorized("Invalid session"))

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/model"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
 )
 
 func TestSessionRepository(t *testing.T) {

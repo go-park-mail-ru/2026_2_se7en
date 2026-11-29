@@ -4,13 +4,12 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
 	"io"
 	"log/slog"
 	"testing"
 
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/model"
 	"github.com/google/uuid"
-	"golang.org/x/crypto/bcrypt"
 
 	mediamodel "github.com/go-park-mail-ru/2026_2_se7en/internal/media/model"
 )
@@ -25,12 +24,11 @@ func (m *testTxManager) WithinTransaction(ctx context.Context, fn func(context.C
 }
 
 type testUserRepository struct {
-	user                                              *models.User
-	err                                               error
-	updateEmailErr, updatePhoneErr, updatePasswordErr error
-	updatedEmail                                      string
-	updatedPhone                                      *string
-	updatedPassword                                   string
+	user                           *models.User
+	err                            error
+	updateEmailErr, updatePhoneErr error
+	updatedEmail                   string
+	updatedPhone                   *string
 }
 
 func (r *testUserRepository) FindByID(context.Context, uuid.UUID) (*models.User, error) {
@@ -43,10 +41,6 @@ func (r *testUserRepository) UpdateEmail(_ context.Context, _ uuid.UUID, email s
 func (r *testUserRepository) UpdatePhone(_ context.Context, _ uuid.UUID, phone *string) error {
 	r.updatedPhone = phone
 	return r.updatePhoneErr
-}
-func (r *testUserRepository) UpdatePassword(_ context.Context, _ uuid.UUID, hash string) error {
-	r.updatedPassword = hash
-	return r.updatePasswordErr
 }
 
 type testProfileRepository struct {
@@ -168,11 +162,11 @@ func TestGetAndUpdateProfile(t *testing.T) {
 	}
 }
 
-func TestUploadAvatarAndUpdatePassword(t *testing.T) {
+func TestUploadAvatar(t *testing.T) {
 	t.Chdir(t.TempDir())
 	ctx := context.Background()
 	userID, profileID, fileID := uuid.New(), uuid.New(), uuid.New()
-	userModel := &models.User{ID: userID, PasswordHash: ""}
+	userModel := &models.User{ID: userID}
 	profileModel := &models.Profile{ID: profileID}
 	fileModel := &mediamodel.File{ID: fileID, URL: "/uploads/avatar.png"}
 	ur := &testUserRepository{user: userModel}
@@ -207,29 +201,6 @@ func TestUploadAvatarAndUpdatePassword(t *testing.T) {
 		t.Fatalf("icon update error = %v", err)
 	}
 
-	storedHash, err := bcrypt.GenerateFromPassword([]byte("old-pass"), bcrypt.MinCost)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ur.user.PasswordHash = string(storedHash)
-	if err := uc.UpdatePassword(ctx, userID, "wrong", "new-pass"); !errors.Is(err, models.ErrInvalidCredentials) {
-		t.Fatalf("invalid old password = %v", err)
-	}
-	if err := uc.UpdatePassword(ctx, userID, "old-pass", "new-pass"); err != nil {
-		t.Fatalf("UpdatePassword() = %v", err)
-	}
-	if err := bcrypt.CompareHashAndPassword([]byte(ur.updatedPassword), []byte("new-pass")); err != nil {
-		t.Fatalf("new password hash invalid: %v", err)
-	}
-	ur.user = nil
-	if err := uc.UpdatePassword(ctx, userID, "old-pass", "new-pass"); !errors.Is(err, models.ErrUserNotFound) {
-		t.Fatalf("missing user password update = %v", err)
-	}
-	ur.user = userModel
-	txFail := &testTxManager{err: errors.New("transaction failed")}
-	if err := NewProfileUsecase(txFail, ur, pr, fr, testAvatarUsecase{}, slog.Default()).UpdatePassword(ctx, userID, "old-pass", "new-pass"); !errors.Is(err, txFail.err) {
-		t.Fatalf("transaction error = %v", err)
-	}
 }
 
 func ptr(value string) *string { return &value }

@@ -1,0 +1,32 @@
+syntax = "proto3";
+
+package messenger.v1;
+
+option go_package = "github.com/go-park-mail-ru/2026_2_se7en/proto/messenger/v1;messengerv1";
+
+service WSService {
+  rpc GetOnlineStatus(GetOnlineStatusRequest) returns (GetOnlineStatusResponse);
+  rpc DisconnectSessionConnections(DisconnectSessionConnectionsRequest)
+      returns (DisconnectSessionConnectionsResponse);
+}
+
+message GetOnlineStatusRequest {
+  repeated string user_ids = 1;
+}
+
+message GetOnlineStatusResponse {
+  repeated UserStatus user_statuses = 1;
+}
+
+message UserStatus {
+  string user_id = 1;
+  bool is_online = 2;
+}
+
+message DisconnectSessionConnectionsRequest {
+  string session_id = 1;
+}
+
+message DisconnectSessionConnectionsResponse {
+  uint32 closed_connections = 1;
+}

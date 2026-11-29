@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/model"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -59,26 +59,6 @@ func TestProfileRepositoryQueries(t *testing.T) {
 	if err := repo.Update(ctx, profileID, "new", "Иван", nil, ptrString("bio")); err != nil {
 		t.Fatalf("Update() = %v (%v)", err, errors.Unwrap(err))
 	}
-	pool.ExpectQuery("join app_user").WithArgs(userID).WillReturnRows(row())
-	if got, err := repo.FindProfile(ctx, userID); err != nil || got.ID != profileID {
-		t.Fatalf("FindProfile() = %#v, %v", got, err)
-	}
-	pool.ExpectQuery("update profile").WithArgs(userID, "new", "Иван", pgxmock.AnyArg(), pgxmock.AnyArg()).WillReturnRows(row())
-	if got, err := repo.UpdateProfile(ctx, userID, models.Profile{Nickname: "new", FirstName: "Иван"}); err != nil || got.ID != profileID {
-		t.Fatalf("UpdateProfile() = %#v, %v", got, err)
-	}
-	pool.ExpectQuery("select password_hash").WithArgs(userID).WillReturnRows(pgxmock.NewRows([]string{"password_hash"}).AddRow("hashed"))
-	if hash, err := repo.FindPasswordHash(ctx, userID); err != nil || hash != "hashed" {
-		t.Fatalf("FindPasswordHash() = %q, %v", hash, err)
-	}
-	pool.ExpectExec("update app_user set password_hash").WithArgs(userID, "old", "new").WillReturnResult(pgxmock.NewResult("UPDATE", 1))
-	if ok, err := repo.UpdatePassword(ctx, userID, "old", "new"); err != nil || !ok {
-		t.Fatalf("UpdatePassword() = %t, %v", ok, err)
-	}
-	pool.ExpectExec("update app_user set phone_number").WithArgs(userID, pgxmock.AnyArg()).WillReturnResult(pgxmock.NewResult("UPDATE", 1))
-	if err := repo.UpdatePhone(ctx, userID, ptrString("phone")); err != nil {
-		t.Fatal(err)
-	}
 	pool.ExpectExec("update profile set icon_id").WithArgs(profileID, iconID).WillReturnResult(pgxmock.NewResult("UPDATE", 1))
 	if err := repo.UpdateIcon(ctx, profileID, iconID); err != nil {
 		t.Fatal(err)
@@ -105,21 +85,9 @@ func TestProfileRepositoryNotFoundAndErrors(t *testing.T) {
 	if got, err := repo.GetWithFileByUserID(ctx, userID); err != nil || got != nil {
 		t.Fatalf("missing profile/file = %#v, %v", got, err)
 	}
-	pool.ExpectQuery("join app_user").WithArgs(userID).WillReturnError(pgx.ErrNoRows)
-	if got, err := repo.FindProfile(ctx, userID); err != nil || got != nil {
-		t.Fatalf("missing active profile = %#v, %v", got, err)
-	}
-	pool.ExpectQuery("update profile").WithArgs(userID, "n", "f", pgxmock.AnyArg(), pgxmock.AnyArg()).WillReturnError(pgx.ErrNoRows)
-	if got, err := repo.UpdateProfile(ctx, userID, models.Profile{Nickname: "n", FirstName: "f"}); err != nil || got != nil {
-		t.Fatalf("no matching profile update = %#v, %v (%v)", got, err, errors.Unwrap(err))
-	}
 	pool.ExpectExec("update profile set nickname").WithArgs(profileID, "n", "f", pgxmock.AnyArg(), pgxmock.AnyArg()).WillReturnError(&pgconn.PgError{Code: "23505"})
 	if err := repo.Update(ctx, profileID, "n", "f", nil, nil); err != models.ErrNicknameTaken {
 		t.Fatalf("duplicate nickname error = %v (%v)", err, errors.Unwrap(err))
-	}
-	pool.ExpectExec("update app_user set password_hash").WithArgs(userID, "old", "new").WillReturnResult(pgxmock.NewResult("UPDATE", 0))
-	if ok, err := repo.UpdatePassword(ctx, userID, "old", "new"); err != nil || ok {
-		t.Fatalf("no-op password update = %t, %v", ok, err)
 	}
 	if err := pool.ExpectationsWereMet(); err != nil {
 		t.Fatal(err)

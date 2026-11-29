@@ -19,11 +19,11 @@ type RouterDependencies struct {
 	CSRFToken      http.HandlerFunc
 	Logger         *slog.Logger
 
-	Auth     *authdelivery.AuthDeliveryImpl
-	Register *registerdelivery.RegisterDeliveryImpl
-	Contact  *contactdelivery.ContactDeliveryImpl
-	Profile  *profiledelivery.ProfileDeliveryImpl
-	Users    *usersdelivery.UsersDeliveryImpl
+	Auth     *authdelivery.AuthDeliveryHttpImpl
+	Register *registerdelivery.RegisterDeliveryHttpImpl
+	Contact  *contactdelivery.ContactDeliveryHttpImpl
+	Profile  *profiledelivery.ProfileDeliveryHttpImpl
+	Users    *usersdelivery.UsersDeliveryHttpImpl
 }
 
 func RegisterRoutes(mux *http.ServeMux, deps RouterDependencies) {
@@ -33,6 +33,7 @@ func RegisterRoutes(mux *http.ServeMux, deps RouterDependencies) {
 	mux.Handle("POST /auth/login", httpjson.NewJSONDecoder(deps.Auth.HandleLogin, deps.Logger))
 	mux.Handle("GET /auth/me", deps.AuthMiddleware(http.HandlerFunc(deps.Auth.HandleMe)))
 	mux.Handle("POST /auth/logout", deps.AuthMiddleware(http.HandlerFunc(deps.Auth.HandleLogout)))
+	mux.Handle("PATCH /profile/password", deps.AuthMiddleware(httpjson.NewJSONDecoder(deps.Auth.HandleUpdatePassword, deps.Logger)))
 
 	mux.Handle("GET /contacts", deps.AuthMiddleware(http.HandlerFunc(deps.Contact.HandleGetContactsList)))
 	mux.Handle("POST /contacts", deps.AuthMiddleware(httpjson.NewJSONDecoder(deps.Contact.HandleCreateContact, deps.Logger)))
@@ -43,5 +44,4 @@ func RegisterRoutes(mux *http.ServeMux, deps RouterDependencies) {
 	mux.Handle("GET /profile", deps.AuthMiddleware(http.HandlerFunc(deps.Profile.HandleGetProfile)))
 	mux.Handle("PATCH /profile", deps.AuthMiddleware(httpjson.NewJSONDecoder(deps.Profile.HandleUpdateProfile, deps.Logger)))
 	mux.Handle("PUT /profile/avatar", deps.AuthMiddleware(http.HandlerFunc(deps.Profile.HandleUploadAvatar)))
-	mux.Handle("PATCH /profile/password", deps.AuthMiddleware(httpjson.NewJSONDecoder(deps.Profile.HandleUpdatePassword, deps.Logger)))
 }

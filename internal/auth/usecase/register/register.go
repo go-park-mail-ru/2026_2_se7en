@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/model"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
 	"golang.org/x/crypto/bcrypt"
 )

@@ -3,11 +3,11 @@ package auth
 import (
 	"context"
 	"errors"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
 	"log/slog"
 	"testing"
 	"time"
 
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/model"
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -24,6 +24,9 @@ func (m *mockUserRepo) FindByEmail(ctx context.Context, email string) (*models.U
 }
 func (m *mockUserRepo) FindByID(ctx context.Context, userID uuid.UUID) (*models.User, error) {
 	return m.user, m.err
+}
+func (m *mockUserRepo) UpdatePassword(ctx context.Context, userID uuid.UUID, passwordHash string) error {
+	return m.err
 }
 func (m *mockUserRepo) CheckEmailExist(ctx context.Context, email string) (bool, error) {
 	return false, nil

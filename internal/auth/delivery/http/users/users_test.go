@@ -8,7 +8,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/model"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/middleware"
 	"github.com/google/uuid"
 	"go.uber.org/mock/gomock"
@@ -21,7 +21,7 @@ func (f onlineCheckerFunc) IsOnline(id uuid.UUID) bool { return f(id) }
 func TestUsersDelivery_HandleGetUsersList_SuccessAndPagination(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	mockUC := NewMockUsersUsecase(ctrl)
-	delivery := NewUsersDelivery(mockUC, onlineCheckerFunc(func(id uuid.UUID) bool {
+	delivery := NewUsersDeliveryHttpImpl(mockUC, onlineCheckerFunc(func(id uuid.UUID) bool {
 		return id == uuid.MustParse("00000000-0000-0000-0000-000000000002")
 	}), slog.Default())
 	requesterID := uuid.MustParse("00000000-0000-0000-0000-000000000001")
@@ -55,7 +55,7 @@ func TestUsersDelivery_HandleGetUsersList_SuccessAndPagination(t *testing.T) {
 
 func TestUsersDelivery_HandleGetUsersList_EmptyQuerySkipsRepository(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	delivery := NewUsersDelivery(NewMockUsersUsecase(ctrl), nil, slog.Default())
+	delivery := NewUsersDeliveryHttpImpl(NewMockUsersUsecase(ctrl), nil, slog.Default())
 	userID := uuid.New()
 	req := httptest.NewRequest(http.MethodGet, "/users?q=%20%20", nil)
 	req = req.WithContext(middleware.NewAuthContext(req.Context(), userID))
@@ -70,7 +70,7 @@ func TestUsersDelivery_HandleGetUsersList_ValidatesPagination(t *testing.T) {
 	for _, path := range []string{"/users?q=ada&limit=0", "/users?q=ada&limit=nope", "/users?q=ada&offset=-1"} {
 		t.Run(path, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
-			delivery := NewUsersDelivery(NewMockUsersUsecase(ctrl), nil, slog.Default())
+			delivery := NewUsersDeliveryHttpImpl(NewMockUsersUsecase(ctrl), nil, slog.Default())
 			req := httptest.NewRequest(http.MethodGet, path, nil)
 			req = req.WithContext(middleware.NewAuthContext(req.Context(), uuid.New()))
 			rec := httptest.NewRecorder()
@@ -85,7 +85,7 @@ func TestUsersDelivery_HandleGetUsersList_ValidatesPagination(t *testing.T) {
 func TestUsersDelivery_HandleGetUsersList_UsecaseError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	mockUC := NewMockUsersUsecase(ctrl)
-	delivery := NewUsersDelivery(mockUC, nil, slog.Default())
+	delivery := NewUsersDeliveryHttpImpl(mockUC, nil, slog.Default())
 	userID := uuid.New()
 	mockUC.EXPECT().GetUsersList(gomock.Any(), userID, 21, 0, "ada").Return(nil, errors.New("db down"))
 	req := httptest.NewRequest(http.MethodGet, "/users?q=ada", nil)

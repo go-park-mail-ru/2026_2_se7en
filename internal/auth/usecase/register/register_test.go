@@ -3,11 +3,11 @@ package register
 import (
 	"context"
 	"errors"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
 	"log/slog"
 	"testing"
 	"time"
 
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/model"
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 )

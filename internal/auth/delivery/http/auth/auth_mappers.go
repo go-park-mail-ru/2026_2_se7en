@@ -1,6 +1,10 @@
 package auth
 
-import "github.com/go-park-mail-ru/2026_2_se7en/internal/auth/model"
+import (
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/httperrors"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/validation"
+)
 
 func ModelToUserResponse(user *models.User) UserResponse {
 	resp := UserResponse{
@@ -21,4 +25,15 @@ func ModelToUserResponse(user *models.User) UserResponse {
 	}
 
 	return resp
+}
+
+func (r *UpdatePasswordRequest) IsValid() []httperrors.ErrorDetail {
+	var details []httperrors.ErrorDetail
+	if r.OldPassword == "" {
+		details = append(details, httperrors.ErrorDetail{Field: "old_password", Reason: "required"})
+	}
+	if err := validation.ValidatePassword(r.NewPassword); err != nil {
+		details = append(details, *err)
+	}
+	return details
 }

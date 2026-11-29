@@ -8,7 +8,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/model"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/cookie"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/middleware"
 	"github.com/google/uuid"
 )
@@ -38,7 +39,7 @@ func TestRegisterDelivery_Success(t *testing.T) {
 		},
 	}
 
-	delivery := NewRegisterDelivery(mockUC, slog.Default())
+	delivery := NewRegisterDeliveryHttpImpl(mockUC, slog.Default())
 
 	reqData := &RegisterRequest{
 		Email:     "test@example.com",
@@ -60,7 +61,7 @@ func TestRegisterDelivery_Success(t *testing.T) {
 	}
 
 	cookies := rec.Result().Cookies()
-	if len(cookies) == 0 || cookies[0].Name != middleware.SessionCookieName {
+	if len(cookies) == 0 || cookies[0].Name != cookie.SessionCookieName {
 		t.Errorf("expected session cookie to be set")
 	}
 
@@ -100,7 +101,7 @@ func TestRegisterDelivery_Validation(t *testing.T) {
 
 func TestRegisterDelivery_EmailConflict(t *testing.T) {
 	mockUC := &mockRegisterUsecase{err: models.ErrEmailTaken}
-	delivery := NewRegisterDelivery(mockUC, slog.Default())
+	delivery := NewRegisterDeliveryHttpImpl(mockUC, slog.Default())
 
 	reqData := &RegisterRequest{
 		Email:     "test@example.com",

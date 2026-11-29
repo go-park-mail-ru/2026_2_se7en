@@ -1,16 +1,15 @@
-package middleware
+package cookie
 
 import (
 	"net"
 	"net/http"
+	"time"
 
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/model"
 	"github.com/google/uuid"
 )
 
 const (
 	SessionCookieName = "session_id"
-	SessionTTL        = models.SessionTTL
 )
 
 func NewSessionID() (uuid.UUID, error) {
@@ -40,8 +39,8 @@ func secureRequest(r *http.Request) bool {
 	return host != "localhost" && !net.ParseIP(host).IsLoopback()
 }
 
-func SetSessionCookie(w http.ResponseWriter, r *http.Request, id string) {
-	http.SetCookie(w, newSessionCookie(id, int(SessionTTL.Seconds()), secureRequest(r)))
+func SetSessionCookie(w http.ResponseWriter, r *http.Request, id string, ttl time.Duration) {
+	http.SetCookie(w, newSessionCookie(id, int(ttl.Seconds()), secureRequest(r)))
 }
 
 func ClearSessionCookie(w http.ResponseWriter, r *http.Request) {

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/model"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
@@ -117,4 +117,31 @@ func (uc *AuthUsecaseImpl) GetMe(ctx context.Context, userID uuid.UUID) (*models
 func (uc *AuthUsecaseImpl) Logout(ctx context.Context, sessionID uuid.UUID) error {
 
 	return uc.sessionRepo.DeleteSession(ctx, sessionID)
+}
+
+func (uc *AuthUsecaseImpl) UpdatePassword(ctx context.Context, userID uuid.UUID, oldPassword, newPassword string) error {
+	user, err := uc.userRepo.FindByID(ctx, userID)
+	if err != nil {
+		uc.log.ErrorContext(ctx, "UpdatePassword failed", logger.Error(err))
+		return err
+	}
+	if user == nil {
+		return models.ErrUserNotFound
+	}
+
+	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(oldPassword)); err != nil {
+		return models.ErrInvalidCredentials
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
+	if err != nil {
+		uc.log.ErrorContext(ctx, "UpdatePassword failed", logger.Error(err))
+		return err
+	}
+
+	if err := uc.userRepo.UpdatePassword(ctx, userID, string(hash)); err != nil {
+		uc.log.ErrorContext(ctx, "UpdatePassword failed", logger.Error(err))
+		return err
+	}
+	return nil
 }

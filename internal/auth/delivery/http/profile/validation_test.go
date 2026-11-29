@@ -20,12 +20,3 @@ func TestUpdateProfileRequestReturnsFieldErrors(t *testing.T) {
 		t.Fatalf("details = %+v, want validation errors", details)
 	}
 }
-
-func TestUpdatePasswordRequestValidation(t *testing.T) {
-	if got := (&UpdatePasswordRequest{OldPassword: "old", NewPassword: "goodpass123"}).IsValid(); len(got) != 0 {
-		t.Fatalf("details = %+v", got)
-	}
-	if got := (&UpdatePasswordRequest{}).IsValid(); len(got) != 2 {
-		t.Fatalf("details = %+v, want old and new password errors", got)
-	}
-}

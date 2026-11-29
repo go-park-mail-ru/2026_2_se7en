@@ -1,7 +1,7 @@
 package users
 
 import (
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/model"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
 	profileRepo "github.com/go-park-mail-ru/2026_2_se7en/internal/auth/repository/profile"
 )
 

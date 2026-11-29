@@ -5,12 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/model"
 	usecaseprofile "github.com/go-park-mail-ru/2026_2_se7en/internal/auth/usecase/profile"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/middleware"
 	"github.com/google/uuid"
@@ -19,11 +19,11 @@ import (
 )
 
 type profileUsecaseStub struct {
-	user                                      *models.User
-	profile                                   *models.Profile
-	getErr, updateErr, uploadErr, passwordErr error
-	file                                      *mediamodel.File
-	updateParams                              usecaseprofile.UpdateParams
+	user                         *models.User
+	profile                      *models.Profile
+	getErr, updateErr, uploadErr error
+	file                         *mediamodel.File
+	updateParams                 usecaseprofile.UpdateParams
 }
 
 func (s *profileUsecaseStub) GetProfile(context.Context, uuid.UUID) (*models.User, *models.Profile, error) {
@@ -36,14 +36,10 @@ func (s *profileUsecaseStub) UpdateProfile(_ context.Context, _ uuid.UUID, param
 func (s *profileUsecaseStub) UploadAvatar(context.Context, uuid.UUID, *mediamodel.FileUpload) (*mediamodel.File, error) {
 	return s.file, s.uploadErr
 }
-func (s *profileUsecaseStub) UpdatePassword(context.Context, uuid.UUID, string, string) error {
-	return s.passwordErr
-}
-
-func TestProfileGetUpdateAndPasswordHandlers(t *testing.T) {
+func TestProfileGetAndUpdateHandlers(t *testing.T) {
 	userID := uuid.New()
 	uc := &profileUsecaseStub{user: &models.User{ID: userID, Email: "a@example.org"}, profile: &models.Profile{Nickname: "nick", FirstName: "Иван"}}
-	delivery := NewProfileDelivery(uc, nil)
+	delivery := NewProfileDeliveryHttpImpl(uc, nil)
 	request := func() *http.Request {
 		return httptest.NewRequest(http.MethodGet, "/profile", nil).WithContext(middleware.NewAuthContext(context.Background(), userID))
 	}
@@ -104,26 +100,12 @@ func TestProfileGetUpdateAndPasswordHandlers(t *testing.T) {
 	}
 	uc.getErr = nil
 
-	if err := delivery.HandleUpdatePassword(httptest.NewRecorder(), httptest.NewRequest(http.MethodPatch, "/profile/password", nil), &UpdatePasswordRequest{}); err == nil || err.Status != http.StatusUnauthorized {
-		t.Fatalf("unauthenticated password update = %v", err)
-	}
-	if err := delivery.HandleUpdatePassword(httptest.NewRecorder(), request(), &UpdatePasswordRequest{OldPassword: "bad", NewPassword: "new-password"}); err != nil {
-		t.Fatalf("password update = %v", err)
-	}
-	uc.passwordErr = models.ErrInvalidCredentials
-	if err := delivery.HandleUpdatePassword(httptest.NewRecorder(), request(), &UpdatePasswordRequest{}); err == nil || err.Status != http.StatusBadRequest {
-		t.Fatalf("invalid old password response = %v", err)
-	}
-	uc.passwordErr = errors.New("database failure")
-	if err := delivery.HandleUpdatePassword(httptest.NewRecorder(), request(), &UpdatePasswordRequest{}); err == nil || err.Status != http.StatusInternalServerError {
-		t.Fatalf("password error response = %v", err)
-	}
 }
 
 func TestPublicProfileAndAvatarHandlers(t *testing.T) {
 	userID := uuid.New()
 	uc := &profileUsecaseStub{user: &models.User{ID: userID, Email: "private@example.org"}, profile: &models.Profile{Nickname: "public", FirstName: "Name"}, file: &mediamodel.File{URL: "/uploads/avatar.png"}}
-	delivery := NewProfileDelivery(uc, nil)
+	delivery := NewProfileDeliveryHttpImpl(uc, nil)
 	publicReq := func(id string) *http.Request {
 		r := httptest.NewRequest(http.MethodGet, "/users/"+id, nil).WithContext(middleware.NewAuthContext(context.Background(), userID))
 		r.SetPathValue("id", id)

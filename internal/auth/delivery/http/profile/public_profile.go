@@ -9,7 +9,7 @@ import (
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/middleware"
 	"github.com/google/uuid"
 
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/model"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
 )
 
 // HandleGetPublicProfile godoc
@@ -25,7 +25,7 @@ import (
 // @Failure 404 {object} httperrors.ErrorResponse
 // @Failure 500 {object} httperrors.ErrorResponse
 // @Router /users/{id} [get]
-func (d *ProfileDeliveryImpl) HandleGetPublicProfile(w http.ResponseWriter, r *http.Request) {
+func (d *ProfileDeliveryHttpImpl) HandleGetPublicProfile(w http.ResponseWriter, r *http.Request) {
 	if _, ok := middleware.UserIDFromContext(r.Context()); !ok {
 		httperrors.WriteError(w, httperrors.NewUnauthorized("Authorization required"))
 		return

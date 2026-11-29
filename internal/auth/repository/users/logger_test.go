@@ -1,4 +1,4 @@
-package user
+package users
 
 import (
 	"bytes"
@@ -7,15 +7,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/apperrors"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/storage"
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/usecase/apperrors"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/postgres"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
 
 type loggingPool struct {
-	storage.DBPool
+	postgres.DBPool
 	err error
 }
 
@@ -32,7 +32,7 @@ func TestDatabaseLogsCarryRequestAndLayer(t *testing.T) {
 		t.Fatal(err)
 	}
 	failure := errors.New("database unavailable")
-	repo := NewUserRepository(loggingPool{err: failure}, log)
+	repo := NewUsersRepository(loggingPool{err: failure}, log)
 	ctx := logger.WithUserID(logger.WithRequestID(context.Background(), "db-request"), "caller")
 	_, err = repo.FindByID(ctx, uuid.New())
 	var serviceErr *apperrors.ServiceError

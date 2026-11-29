@@ -7,17 +7,19 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/cookie"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/httperrors"
+	httpmiddleware "github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/middleware"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
 	"github.com/google/uuid"
 
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/model"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
 )
 
-type contextKey string
-
-const userIDKey contextKey = "userID"
-const sessionIDKey contextKey = "sessionID"
+type SessionRepository interface {
+	GetSessionUser(ctx context.Context, sessionID uuid.UUID) (*models.SessionUser, error)
+	ExtendSession(ctx context.Context, sessionID uuid.UUID, expiresAt time.Time) error
+}
 
 type AuthMiddleware struct {
 	log *slog.Logger
@@ -36,15 +38,15 @@ func NewAuthMiddleware(sessionRepo SessionRepository, next http.Handler, baseLog
 }
 
 func (m *AuthMiddleware) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	cookie, err := r.Cookie(SessionCookieName)
-	if err != nil || cookie.Value == "" {
+	sessionCookie, err := r.Cookie(cookie.SessionCookieName)
+	if err != nil || sessionCookie.Value == "" {
 		m.log.DebugContext(r.Context(), "session cookie missing")
 
 		httperrors.WriteError(w, httperrors.NewUnauthorized("Session cookie is missing"))
 		return
 	}
 
-	sessionID, err := uuid.Parse(cookie.Value)
+	sessionID, err := uuid.Parse(sessionCookie.Value)
 	if err != nil {
 		m.log.WarnContext(r.Context(), "invalid session cookie")
 		httperrors.WriteError(w, httperrors.NewUnauthorized("Invalid session cookie"))
@@ -70,7 +72,7 @@ func (m *AuthMiddleware) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	userID := sessionUser.UserID
 
-	newExpiresAt := time.Now().Add(SessionTTL)
+	newExpiresAt := time.Now().Add(models.SessionTTL)
 	if err := m.sessionRepo.ExtendSession(r.Context(), sessionID, newExpiresAt); err != nil {
 		if errors.Is(err, models.ErrSessionNotFound) {
 			m.log.WarnContext(r.Context(), "session expired or not found")
@@ -82,29 +84,11 @@ func (m *AuthMiddleware) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	SetSessionCookie(w, r, cookie.Value)
+	cookie.SetSessionCookie(w, r, sessionCookie.Value, models.SessionTTL)
 
-	authCtx := NewAuthContext(NewSessionContext(r.Context(), sessionID), userID)
+	authCtx := httpmiddleware.NewAuthContext(httpmiddleware.NewSessionContext(r.Context(), sessionID), userID)
 
 	authCtx = logger.WithUserID(authCtx, userID.String())
 
 	m.next.ServeHTTP(w, r.WithContext(authCtx))
-}
-
-func NewAuthContext(ctx context.Context, userID uuid.UUID) context.Context {
-	return context.WithValue(ctx, userIDKey, userID)
-}
-
-func UserIDFromContext(ctx context.Context) (uuid.UUID, bool) {
-	userID, ok := ctx.Value(userIDKey).(uuid.UUID)
-	return userID, ok
-}
-
-func NewSessionContext(ctx context.Context, sessionID uuid.UUID) context.Context {
-	return context.WithValue(ctx, sessionIDKey, sessionID)
-}
-
-func SessionIDFromContext(ctx context.Context) (uuid.UUID, bool) {
-	sessionID, ok := ctx.Value(sessionIDKey).(uuid.UUID)
-	return sessionID, ok
 }

@@ -7,11 +7,11 @@ import (
 	"slices"
 	"time"
 
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/model"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/csrf"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/httperrors"
 	httpjson "github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/json"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
+	"github.com/google/uuid"
 )
 
 const (
@@ -57,7 +57,7 @@ func (p *CSRFProtection) Handler(next http.Handler) http.Handler {
 			return
 		}
 
-		session, ok := csrfSession(r)
+		sessionID, userID, ok := csrfSession(r)
 		if !ok {
 			httperrors.WriteError(w, httperrors.NewUnauthorized("Invalid session"))
 			return
@@ -68,7 +68,7 @@ func (p *CSRFProtection) Handler(next http.Handler) http.Handler {
 			httperrors.WriteError(w, httperrors.NewForbidden("Invalid CSRF token"))
 			return
 		}
-		if err := p.tokens.Check(session, headers[0]); err != nil {
+		if err := p.tokens.Check(sessionID, userID, headers[0]); err != nil {
 			p.log.WarnContext(r.Context(), "CSRF token rejected", logger.Error(err))
 			httperrors.WriteError(w, httperrors.NewForbidden("Invalid CSRF token"))
 			return
@@ -86,23 +86,23 @@ func (p *CSRFProtection) Token(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	session, ok := csrfSession(r)
+	sessionID, userID, ok := csrfSession(r)
 	if !ok {
 		httperrors.WriteError(w, httperrors.NewUnauthorized("Invalid session"))
 		return
 	}
 	httpjson.WriteJSON(w, http.StatusOK, map[string]string{
-		"csrf_token": p.tokens.Create(session, time.Now().Add(csrfTokenTTL).Unix()),
+		"csrf_token": p.tokens.Create(sessionID, userID, time.Now().Add(csrfTokenTTL).Unix()),
 	})
 }
 
-func csrfSession(r *http.Request) (*models.Session, bool) {
+func csrfSession(r *http.Request) (uuid.UUID, uuid.UUID, bool) {
 	sessionID, sessionOK := SessionIDFromContext(r.Context())
 	userID, userOK := UserIDFromContext(r.Context())
 	if !sessionOK || !userOK {
-		return nil, false
+		return uuid.Nil, uuid.Nil, false
 	}
-	return &models.Session{ID: sessionID, UserID: userID}, true
+	return sessionID, userID, true
 }
 
 func (p *CSRFProtection) trustedOrigin(r *http.Request) bool {

@@ -6,10 +6,10 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/model"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/apperrors"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/storage"
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/usecase/apperrors"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/postgres"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
@@ -17,10 +17,10 @@ import (
 type SessionRepositoryImpl struct {
 	log *slog.Logger
 
-	pool storage.DBPool
+	pool postgres.DBPool
 }
 
-func NewSessionRepository(pool storage.DBPool, baseLog *slog.Logger) *SessionRepositoryImpl {
+func NewSessionRepository(pool postgres.DBPool, baseLog *slog.Logger) *SessionRepositoryImpl {
 	return &SessionRepositoryImpl{
 		log:  logger.Scope(baseLog, logger.LayerRepository, logger.ModuleSession),
 		pool: pool}
@@ -82,4 +82,41 @@ func (r *SessionRepositoryImpl) ExtendSession(ctx context.Context, sessionID uui
 		return models.ErrSessionNotFound
 	}
 	return nil
+}
+
+func (r *SessionRepositoryImpl) CheckSession(ctx context.Context, sessionID uuid.UUID, extendTTL bool, newExpiresAt time.Time) (*models.SessionUser, error) {
+	r.log.DebugContext(ctx, "database operation", logger.KeyOperation, "CheckSession", slog.Any(logger.KeyTargetID, sessionID))
+
+	const query = `
+		update session as s
+		set
+			expires_at = case
+				when $2 then $3::timestamptz
+				else s.expires_at
+			end,
+			updated_at = case
+				when $2 then now()
+				else s.updated_at
+			end
+		from app_user as u
+		where
+			s.id = $1
+			and u.id = s.user_id
+			and u.deleted_at is null
+			and s.expires_at > now()
+		returning s.user_id, s.expires_at
+	`
+
+	var result models.SessionUser
+	err := r.pool.QueryRow(ctx, query, sessionID, extendTTL, newExpiresAt).Scan(&result.UserID, &result.ExpiresAt)
+
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, models.ErrSessionNotFound
+	}
+	if err != nil {
+		r.log.ErrorContext(ctx, "CheckSession failed", logger.Error(err))
+		return nil, apperrors.WrapDatabase(err)
+	}
+
+	return &result, nil
 }

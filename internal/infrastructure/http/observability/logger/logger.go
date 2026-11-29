@@ -46,6 +46,7 @@ const (
 	LayerMiddleware   = "middleware"
 	LayerStorage      = "storage"
 	LayerTools        = "tools"
+	LayerClient       = "client"
 	ModuleAuth        = "auth"
 	ModuleRegister    = "register"
 	ModuleProfile     = "profile"
@@ -115,9 +116,20 @@ func Scope(log *slog.Logger, layer, module string) *slog.Logger {
 	}
 	return log.With(KeyLayer, layer, KeyModule, module)
 }
+
 func WithRequestID(ctx context.Context, id string) context.Context {
 	return context.WithValue(ctx, metadataKey, &requestMetadata{requestID: id})
 }
+
+func RequestIDFromContext(ctx context.Context) (string, bool) {
+	data, ok := ctx.Value(metadataKey).(*requestMetadata)
+	if !ok || data.requestID == "" {
+		return "", false
+	}
+
+	return data.requestID, true
+}
+
 func WithUserID(ctx context.Context, id string) context.Context {
 	data, ok := ctx.Value(metadataKey).(*requestMetadata)
 	if !ok {

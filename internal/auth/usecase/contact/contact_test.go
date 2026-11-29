@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"testing"
 
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/model"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
 	"github.com/google/uuid"
 	"go.uber.org/mock/gomock"
 )
@@ -26,7 +26,7 @@ func TestContactUsecase_CreateContact_Success(t *testing.T) {
 
 	mockUserRepo.EXPECT().
 		FindByNickname(gomock.Any(), nickname).
-		Return(&models.User{ID: targetUserID, Profile: &models.Profile{Nickname: nickname}}, nil)
+		Return(&models.Profile{UserID: targetUserID, Nickname: nickname}, nil)
 
 	mockContactRepo.EXPECT().
 		CreateContact(gomock.Any(), userID, targetUserID, pseudonym).
@@ -50,7 +50,7 @@ func TestContactUsecase_CreateContact_SelfAdd(t *testing.T) {
 
 	mockUserRepo.EXPECT().
 		FindByNickname(gomock.Any(), "mynick").
-		Return(&models.User{ID: userID, Profile: &models.Profile{Nickname: "mynick"}}, nil)
+		Return(&models.Profile{UserID: userID, Nickname: "mynick"}, nil)
 
 	err := uc.CreateContact(context.Background(), userID, "mynick", nil)
 	if !errors.Is(err, models.ErrCannotAddSelfAsContact) {
@@ -71,7 +71,7 @@ func TestContactUsecase_CreateContact_AlreadyExists(t *testing.T) {
 
 	mockUserRepo.EXPECT().
 		FindByNickname(gomock.Any(), "existing").
-		Return(&models.User{ID: targetUserID, Profile: &models.Profile{Nickname: "existing"}}, nil)
+		Return(&models.Profile{UserID: targetUserID, Nickname: "existing"}, nil)
 
 	mockContactRepo.EXPECT().
 		CreateContact(gomock.Any(), userID, targetUserID, gomock.Any()).

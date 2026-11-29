@@ -17,5 +17,6 @@ type Session struct {
 }
 
 type SessionUser struct {
-	UserID uuid.UUID
+	UserID    uuid.UUID
+	ExpiresAt time.Time
 }

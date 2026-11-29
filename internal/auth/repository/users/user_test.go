@@ -1,15 +1,14 @@
-package user
+package users
 
 import (
 	"context"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
 	"io"
 	"log/slog"
 	"testing"
 	"time"
 
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/model"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/pashagolub/pgxmock/v5"
 )
@@ -23,7 +22,7 @@ func TestUserRepositoryQueries(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	repo := NewUserRepository(pool, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	repo := NewUsersRepository(pool, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	ctx := context.Background()
 	userID, profileID, sessionID := uuid.New(), uuid.New(), uuid.New()
 	now, expiry := time.Now(), time.Now().Add(time.Hour)
@@ -83,10 +82,6 @@ func TestUserRepositoryQueries(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	pool.ExpectQuery("WHERE p.nickname").WithArgs("nick").WillReturnRows(pgxmock.NewRows(append(append([]string{}, userColumns...), userProfileColumns...)).AddRow(userID, "a@example.org", "hash", &phone, now, now, nil, profileID, nil, userID, "nick", "Иван", &lastName, &bio, now, now))
-	if got, err := repo.FindByNickname(ctx, "nick"); err != nil || got.Profile.Nickname != "nick" {
-		t.Fatalf("FindByNickname() = %#v, %v", got, err)
-	}
 	if err := pool.ExpectationsWereMet(); err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +93,7 @@ func TestUserRepositoryDatabaseErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	repo := NewUserRepository(pool, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	repo := NewUsersRepository(pool, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	ctx := context.Background()
 	userID := uuid.New()
 	pool.ExpectQuery("where email = ").WithArgs("missing").WillReturnRows(pgxmock.NewRows(userColumns))
@@ -113,10 +108,6 @@ func TestUserRepositoryDatabaseErrors(t *testing.T) {
 	pool.ExpectQuery("insert into app_user").WithArgs("a@example.org", "hash", pgxmock.AnyArg()).WillReturnError(&pgconn.PgError{Code: "23505", ConstraintName: "uq_app_user_email_active"})
 	if _, err := repo.CreateUserProfileAndSession(ctx, &models.User{Email: "a@example.org", Profile: &models.Profile{}}, "hash", time.Now()); err != models.ErrEmailTaken {
 		t.Fatalf("duplicate email = %v", err)
-	}
-	pool.ExpectQuery("SELECT au.id").WithArgs("missing").WillReturnError(pgx.ErrNoRows)
-	if _, err := repo.FindByNickname(ctx, "missing"); err != models.ErrUserNotFound {
-		t.Fatalf("missing nickname = %v", err)
 	}
 	pool.ExpectExec("update app_user set email").WithArgs(userID, "used@example.org").WillReturnError(&pgconn.PgError{Code: "23505"})
 	if err := repo.UpdateEmail(ctx, userID, "used@example.org"); err != models.ErrEmailTaken {

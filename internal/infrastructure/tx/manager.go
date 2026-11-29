@@ -6,19 +6,19 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/apperrors"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/storage"
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/usecase/apperrors"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/postgres"
 	"github.com/jackc/pgx/v5"
 )
 
 type ManagerImpl struct {
 	log *slog.Logger
 
-	pool storage.DBPool
+	pool postgres.DBPool
 }
 
-func NewManager(pool storage.DBPool, baseLog *slog.Logger) *ManagerImpl {
+func NewManager(pool postgres.DBPool, baseLog *slog.Logger) *ManagerImpl {
 	return &ManagerImpl{
 		log:  logger.Scope(baseLog, logger.LayerRepository, logger.ModuleTransaction),
 		pool: pool}

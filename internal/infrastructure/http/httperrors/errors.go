@@ -101,6 +101,24 @@ func NewInternalError(msg string, err error) *HTTPError {
 	}
 }
 
+func NewServiceUnavailable(msg string, err error) *HTTPError {
+	return &HTTPError{
+		Code:    "SERVICE_UNAVAILABLE",
+		Message: msg,
+		Status:  http.StatusServiceUnavailable,
+		Err:     err,
+	}
+}
+
+func NewGatewayTimeout(msg string, err error) *HTTPError {
+	return &HTTPError{
+		Code:    "GATEWAY_TIMEOUT",
+		Message: msg,
+		Status:  http.StatusGatewayTimeout,
+		Err:     err,
+	}
+}
+
 func (e *HTTPError) ErrorCode() string {
 	return e.Code
 }

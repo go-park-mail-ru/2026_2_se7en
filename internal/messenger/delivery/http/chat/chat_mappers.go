@@ -1,6 +1,6 @@
 package chat
 
-import "github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/model"
+import "github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/models"
 
 func ChatItemsToResponse(items []*models.ChatListItem) ListChatsResponse {
 	if items == nil {

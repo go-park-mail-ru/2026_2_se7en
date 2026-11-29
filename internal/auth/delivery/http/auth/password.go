@@ -29,7 +29,7 @@ func (d *AuthDeliveryHttpImpl) HandleUpdatePassword(w http.ResponseWriter, r *ht
 		return httperrors.NewUnauthorized("Authorization required")
 	}
 
-	if err := d.uc.UpdatePassword(r.Context(), userID, req.OldPassword, req.NewPassword); err != nil {
+	if err := d.authUsecase.UpdatePassword(r.Context(), userID, req.OldPassword, req.NewPassword); err != nil {
 		d.log.ErrorContext(r.Context(), "HandleUpdatePassword failed", logger.Error(err))
 		if errors.Is(err, models.ErrInvalidCredentials) {
 			return httperrors.NewBadRequest("Invalid old password", []httperrors.ErrorDetail{

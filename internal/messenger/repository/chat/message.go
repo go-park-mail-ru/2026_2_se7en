@@ -5,9 +5,9 @@ import (
 	"errors"
 	"log/slog"
 
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/apperrors"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/model"
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/usecase/apperrors"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/models"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
@@ -31,13 +31,24 @@ func (r *ChatRepositoryImpl) GetListMessages(ctx context.Context, userID, chatID
 
 	const queryWithoutBefore = `
 		select m.id, m.user_id, m.chat_id, m.reply_to_message_id, m.sticker_id,
-			m.content, m.is_edited, m.is_read, m.type, m.created_at, m.updated_at
+			case when m.deleted_at is not null or exists (
+				select 1 from message_hidden_for_user hidden
+				where hidden.message_id = m.id and hidden.user_id = $3
+			) then null else m.content end,
+			m.is_edited, m.is_read, m.type, m.created_at, m.updated_at, m.deleted_at,
+			(m.deleted_at is not null or exists (
+				select 1 from message_hidden_for_user hidden
+				where hidden.message_id = m.id and hidden.user_id = $3
+			)) as is_deleted,
+			(m.deleted_at is null and exists (
+				select 1 from message_hidden_for_user hidden
+				where hidden.message_id = m.id and hidden.user_id = $3
+			)) as deleted_for_me
 		from message m
-		where m.chat_id = $1 and m.deleted_at is null
+		where m.chat_id = $1
 			and exists (
 				select 1 from user_in_chat member
 				join chat c on c.id = member.chat_id and c.deleted_at is null
-				join app_user actor on actor.id = member.user_id and actor.deleted_at is null
 				where member.chat_id = $1 and member.user_id = $3
 					and member.deleted_at is null
 			)
@@ -46,13 +57,24 @@ func (r *ChatRepositoryImpl) GetListMessages(ctx context.Context, userID, chatID
 	`
 	const queryWithBefore = `
 		select m.id, m.user_id, m.chat_id, m.reply_to_message_id, m.sticker_id,
-			m.content, m.is_edited, m.is_read, m.type, m.created_at, m.updated_at
+			case when m.deleted_at is not null or exists (
+				select 1 from message_hidden_for_user hidden
+				where hidden.message_id = m.id and hidden.user_id = $4
+			) then null else m.content end,
+			m.is_edited, m.is_read, m.type, m.created_at, m.updated_at, m.deleted_at,
+			(m.deleted_at is not null or exists (
+				select 1 from message_hidden_for_user hidden
+				where hidden.message_id = m.id and hidden.user_id = $4
+			)) as is_deleted,
+			(m.deleted_at is null and exists (
+				select 1 from message_hidden_for_user hidden
+				where hidden.message_id = m.id and hidden.user_id = $4
+			)) as deleted_for_me
 		from message m
-		where m.chat_id = $1 and m.deleted_at is null
+		where m.chat_id = $1
 			and exists (
 				select 1 from user_in_chat member
 				join chat c on c.id = member.chat_id and c.deleted_at is null
-				join app_user actor on actor.id = member.user_id and actor.deleted_at is null
 				where member.chat_id = $1 and member.user_id = $4
 					and member.deleted_at is null
 			)
@@ -80,7 +102,11 @@ func (r *ChatRepositoryImpl) GetListMessages(ctx context.Context, userID, chatID
 	items := make([]models.Message, 0)
 	for rows.Next() {
 		var db MessageDB
-		err = rows.Scan(&db.ID, &db.UserID, &db.ChatID, &db.ReplyToMessageID, &db.StickerID, &db.Content, &db.IsEdited, &db.IsRead, &db.Type, &db.CreatedAt, &db.UpdatedAt)
+		err = rows.Scan(
+			&db.ID, &db.UserID, &db.ChatID, &db.ReplyToMessageID, &db.StickerID,
+			&db.Content, &db.IsEdited, &db.IsRead, &db.Type, &db.CreatedAt, &db.UpdatedAt,
+			&db.DeletedAt, &db.IsDeleted, &db.DeletedForMe,
+		)
 		if err != nil {
 			r.log.ErrorContext(ctx, "GetListMessages failed", logger.Error(err))
 
@@ -243,4 +269,173 @@ func (r *ChatRepositoryImpl) GetMessageAuthor(ctx context.Context, chatID, messa
 	}
 
 	return authorID, nil
+}
+
+const lockMessageForUser = `
+	select m.id, m.user_id, m.chat_id, m.reply_to_message_id, m.sticker_id,
+		m.content, m.is_edited, m.is_read, m.type, m.created_at, m.updated_at,
+		m.deleted_at,
+		(m.deleted_at is not null or exists (
+			select 1 from message_hidden_for_user hidden
+			where hidden.message_id = m.id and hidden.user_id = $1
+		)) as is_deleted,
+		(m.deleted_at is null and exists (
+			select 1 from message_hidden_for_user hidden
+			where hidden.message_id = m.id and hidden.user_id = $1
+		)) as deleted_for_me
+	from message m
+	join chat c on c.id = m.chat_id and c.deleted_at is null
+	join user_in_chat member on member.chat_id = c.id
+		and member.user_id = $1 and member.deleted_at is null
+	where m.id = $3 and m.chat_id = $2
+	for update of m
+`
+
+func scanMessageRow(row pgx.Row) (*MessageDB, error) {
+	var db MessageDB
+	err := row.Scan(
+		&db.ID, &db.UserID, &db.ChatID, &db.ReplyToMessageID, &db.StickerID,
+		&db.Content, &db.IsEdited, &db.IsRead, &db.Type, &db.CreatedAt, &db.UpdatedAt,
+		&db.DeletedAt, &db.IsDeleted, &db.DeletedForMe,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, models.ErrMessageNotFound
+	}
+	if err != nil {
+		return nil, apperrors.WrapDatabase(err)
+	}
+	return &db, nil
+}
+
+func (r *ChatRepositoryImpl) UpdateMessage(
+	ctx context.Context,
+	userID, chatID, messageID uuid.UUID,
+	content string,
+) (*models.Message, bool, error) {
+	r.log.DebugContext(ctx, "database operation", logger.KeyOperation, "UpdateMessage", slog.Any(logger.KeyTargetID, userID), slog.Any(logger.KeyChatID, chatID), slog.Any(logger.KeyMessageID, messageID))
+
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, false, apperrors.WrapDatabase(err)
+	}
+	defer tx.Rollback(ctx)
+
+	db, err := scanMessageRow(tx.QueryRow(ctx, lockMessageForUser, userID, chatID, messageID))
+	if err != nil {
+		return nil, false, err
+	}
+	if db.UserID != userID {
+		return nil, false, models.ErrChatPermissionDenied
+	}
+	if db.IsDeleted {
+		return nil, false, models.ErrMessageNotFound
+	}
+	if db.Type != "text" || db.Content == nil {
+		return nil, false, models.ErrInvalidChatOperation
+	}
+	if *db.Content == content {
+		if err := tx.Commit(ctx); err != nil {
+			return nil, false, apperrors.WrapDatabase(err)
+		}
+		message := MessageDBToModel(db)
+		return &message, false, nil
+	}
+
+	const saveEdit = `insert into message_edit (message_id, content) values ($1, $2)`
+	if _, err := tx.Exec(ctx, saveEdit, messageID, *db.Content); err != nil {
+		return nil, false, apperrors.WrapDatabase(err)
+	}
+
+	const updateMessage = `
+		update message
+		set content = $3, is_edited = true, updated_at = now()
+		where id = $1 and chat_id = $2 and deleted_at is null
+		returning id, user_id, chat_id, reply_to_message_id, sticker_id,
+			content, is_edited, is_read, type, created_at, updated_at
+	`
+	var updated MessageDB
+	err = tx.QueryRow(ctx, updateMessage, messageID, chatID, content).Scan(
+		&updated.ID, &updated.UserID, &updated.ChatID, &updated.ReplyToMessageID, &updated.StickerID,
+		&updated.Content, &updated.IsEdited, &updated.IsRead, &updated.Type, &updated.CreatedAt, &updated.UpdatedAt,
+	)
+	if err != nil {
+		return nil, false, apperrors.WrapDatabase(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, false, apperrors.WrapDatabase(err)
+	}
+
+	message := MessageDBToModel(&updated)
+	return &message, true, nil
+}
+
+func (r *ChatRepositoryImpl) DeleteMessage(
+	ctx context.Context,
+	userID, chatID, messageID uuid.UUID,
+	scope string,
+) (*models.Message, bool, error) {
+	r.log.DebugContext(ctx, "database operation", logger.KeyOperation, "DeleteMessage", slog.Any(logger.KeyTargetID, userID), slog.Any(logger.KeyChatID, chatID), slog.Any(logger.KeyMessageID, messageID), slog.String("scope", scope))
+
+	if scope != models.MessageDeleteScopeMe && scope != models.MessageDeleteScopeEveryone {
+		return nil, false, models.ErrInvalidChatOperation
+	}
+
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, false, apperrors.WrapDatabase(err)
+	}
+	defer tx.Rollback(ctx)
+
+	db, err := scanMessageRow(tx.QueryRow(ctx, lockMessageForUser, userID, chatID, messageID))
+	if err != nil {
+		return nil, false, err
+	}
+	if scope == models.MessageDeleteScopeEveryone && db.UserID != userID {
+		return nil, false, models.ErrChatPermissionDenied
+	}
+	if db.IsDeleted {
+		if err := tx.Commit(ctx); err != nil {
+			return nil, false, apperrors.WrapDatabase(err)
+		}
+		message := MessageDBToModel(db)
+		message.Content = nil
+		message.StickerID = nil
+		return &message, false, nil
+	}
+
+	if scope == models.MessageDeleteScopeMe {
+		const hideForUser = `
+			insert into message_hidden_for_user (message_id, user_id)
+			values ($1, $2)
+			on conflict (message_id, user_id) do nothing
+		`
+		if _, err := tx.Exec(ctx, hideForUser, messageID, userID); err != nil {
+			return nil, false, apperrors.WrapDatabase(err)
+		}
+		db.IsDeleted = true
+		db.DeletedForMe = true
+		db.Content = nil
+		db.StickerID = nil
+	} else {
+		const deleteForEveryone = `
+			update message
+			set deleted_at = now(), updated_at = now()
+			where id = $1 and chat_id = $2 and deleted_at is null
+			returning deleted_at, updated_at
+		`
+		if err := tx.QueryRow(ctx, deleteForEveryone, messageID, chatID).Scan(&db.DeletedAt, &db.UpdatedAt); err != nil {
+			return nil, false, apperrors.WrapDatabase(err)
+		}
+		db.IsDeleted = true
+		db.DeletedForMe = false
+		db.Content = nil
+		db.StickerID = nil
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, false, apperrors.WrapDatabase(err)
+	}
+
+	message := MessageDBToModel(db)
+	return &message, true, nil
 }

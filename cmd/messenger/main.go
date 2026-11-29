@@ -1,101 +1,119 @@
 package main
 
-// @title           Messenger API
-// @version         1.0
-// @description     API для мессенджера "Связь"
-// @BasePath /api/v1
-
-// @securityDefinitions.apikey SessionCookie
-// @in              cookie
-// @name            session_id
-// @description     Session ID
-
-// @externalDocs.description Документация проекта
-// @externalDocs.url https://github.com/go-park-mail-ru/2026_2_se7en
-
 import (
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 
 	"github.com/go-park-mail-ru/2026_2_se7en/config"
-	_ "github.com/go-park-mail-ru/2026_2_se7en/docs"
+	grpcmiddleware "github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/grpc/middleware"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/csrf"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/router"
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/storage"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/postgres"
+	messengerrouter "github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/router"
+	authv1 "github.com/go-park-mail-ru/2026_2_se7en/proto/auth/v1"
 	"github.com/joho/godotenv"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 )
 
 func main() {
-	if err := godotenv.Load(); err != nil && !errors.Is(err, os.ErrNotExist) {
-		fmt.Fprintf(os.Stderr, "Ошибка загрузки .env: %v\n", err)
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
+	}
+}
+
+func run() error {
+	if err := godotenv.Load(); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("load .env: %w", err)
 	}
 
 	cfg, err := config.Load()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "config error: %v\n", err)
-		os.Exit(1)
+		return fmt.Errorf("load config: %w", err)
 	}
-
 	log, err := logger.InitLogger(cfg.LogLevel)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "logger configuration error")
-		os.Exit(1)
+		return fmt.Errorf("init logger: %w", err)
 	}
 	slog.SetDefault(log)
 
 	csrfTokens, err := csrf.NewHMACHashToken(cfg.CSRFSecret)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		return fmt.Errorf("init csrf tokens: %w", err)
 	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
 
-	db, err := storage.Connect(context.Background(), cfg.DatabaseURL, log)
+	db, err := postgres.Connect(ctx, cfg.DatabaseURL, log)
 	if err != nil {
-		log.Error("Unable to connect to database", logger.Error(err))
-		os.Exit(1)
+		return fmt.Errorf("connect messenger database: %w", err)
 	}
-	defer storage.Close(db)
+	defer postgres.Close(db)
 
-	handler, hub := router.New(db, cfg.Origins, log, csrfTokens)
+	authConnection, err := grpc.NewClient(
+		cfg.AuthGRPCTarget,
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithUnaryInterceptor(grpcmiddleware.RequestIDUnaryClientInterceptor),
+	)
+	if err != nil {
+		return fmt.Errorf("create auth client: %w", err)
+	}
+	defer authConnection.Close()
 
-	server := &http.Server{
+	handler, hub, grpcServer := messengerrouter.New(
+		db,
+		authv1.NewSessionServiceClient(authConnection),
+		cfg.Origins,
+		csrfTokens,
+		log,
+	)
+	httpServer := &http.Server{
 		Addr:         cfg.Addr,
 		Handler:      handler,
 		ReadTimeout:  cfg.ReadTimeout,
 		WriteTimeout: cfg.WriteTimeout,
 		IdleTimeout:  cfg.IdleTimeout,
 	}
+	grpcListener, err := net.Listen("tcp", cfg.MessengerGRPCAddr)
+	if err != nil {
+		return fmt.Errorf("listen messenger grpc: %w", err)
+	}
+	defer grpcListener.Close()
 
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
-
+	serverErrors := make(chan error, 2)
 	go func() {
-		log.Info("starting server", "addr", cfg.Addr)
-		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Error("server error", logger.Error(err))
-			os.Exit(1)
+		if err := grpcServer.Serve(grpcListener); err != nil {
+			serverErrors <- fmt.Errorf("messenger grpc server: %w", err)
 		}
 	}()
+	go func() {
+		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			serverErrors <- fmt.Errorf("messenger http server: %w", err)
+		}
+	}()
+	log.Info("messenger service started", "http_addr", cfg.Addr, "grpc_addr", cfg.MessengerGRPCAddr)
 
-	<-ctx.Done()
-
-	log.Info("shutting down server...")
-
-	hub.Shutdown()
+	var serveErr error
+	select {
+	case <-ctx.Done():
+	case serveErr = <-serverErrors:
+		log.Error("messenger service stopped", logger.Error(serveErr))
+	}
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
 	defer cancel()
-	if err := server.Shutdown(shutdownCtx); err != nil {
-		log.Error("server shutdown error", logger.Error(err))
-	} else {
-		log.Info("server stopped gracefully")
+	if err := httpServer.Shutdown(shutdownCtx); err != nil {
+		log.Error("messenger http shutdown failed", logger.Error(err))
 	}
+	hub.Shutdown()
+	grpcServer.GracefulStop()
+	return serveErr
 }

@@ -4,14 +4,12 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
 	"io"
 	"log/slog"
 	"testing"
 
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
 	"github.com/google/uuid"
-
-	mediamodel "github.com/go-park-mail-ru/2026_2_se7en/internal/media/model"
 )
 
 type testTxManager struct{ err error }
@@ -53,7 +51,7 @@ type testProfileRepository struct {
 	iconID                            uuid.UUID
 }
 
-func (r *testProfileRepository) GetWithFileByUserID(context.Context, uuid.UUID) (*models.Profile, error) {
+func (r *testProfileRepository) FindByUserID(context.Context, uuid.UUID) (*models.Profile, error) {
 	return r.profile, r.err
 }
 func (r *testProfileRepository) Update(_ context.Context, id uuid.UUID, nickname, firstName string, lastName, bio *string) error {
@@ -65,33 +63,41 @@ func (r *testProfileRepository) UpdateIcon(_ context.Context, _ uuid.UUID, fileI
 	return r.updateIconErr
 }
 
-type testFileRepository struct {
-	file *mediamodel.File
-	err  error
+type testFileClient struct {
+	file        *models.File
+	files       map[uuid.UUID]*models.File
+	uploadErr   error
+	getFilesErr error
+	deleteErr   error
+	uploads     []*models.FileUpload
+	deletedIDs  []uuid.UUID
 }
 
-func (r *testFileRepository) Create(context.Context, string, string, string) (*mediamodel.File, error) {
-	return r.file, r.err
+func (c *testFileClient) UploadAvatar(_ context.Context, upload *models.FileUpload) (*models.File, error) {
+	c.uploads = append(c.uploads, upload)
+	return c.file, c.uploadErr
 }
 
-type testAvatarUsecase struct{}
-
-func (testAvatarUsecase) UploadAvatar(_ context.Context, file *mediamodel.FileUpload) (string, string, error) {
-	if file == nil || file.Reader == nil {
-		return "", "", errors.New("invalid upload")
+func (c *testFileClient) GetFiles(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]*models.File, error) {
+	if c.getFilesErr != nil {
+		return nil, c.getFilesErr
 	}
-	switch file.ContentType {
-	case "image/jpeg", "image/png", "image/webp":
-		return "/uploads/avatars/avatar.png", "avatar.png", nil
-	default:
-		return "", "", errors.New("invalid avatar type")
+	files := make(map[uuid.UUID]*models.File, len(ids))
+	for _, id := range ids {
+		if file := c.files[id]; file != nil {
+			files[id] = file
+		}
 	}
+	return files, nil
 }
 
-func (testAvatarUsecase) RemoveAvatar(context.Context, string) error { return nil }
+func (c *testFileClient) DeleteFile(_ context.Context, id uuid.UUID) error {
+	c.deletedIDs = append(c.deletedIDs, id)
+	return c.deleteErr
+}
 
-func newTestUsecase(ur *testUserRepository, pr *testProfileRepository, fr *testFileRepository) *ProfileUsecaseImpl {
-	return NewProfileUsecase(&testTxManager{}, ur, pr, fr, testAvatarUsecase{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+func newTestUsecase(ur *testUserRepository, pr *testProfileRepository, fileClient *testFileClient) *ProfileUsecaseImpl {
+	return NewProfileUsecase(&testTxManager{}, ur, pr, fileClient, slog.New(slog.NewTextHandler(io.Discard, nil)))
 }
 
 func TestGetAndUpdateProfile(t *testing.T) {
@@ -101,7 +107,7 @@ func TestGetAndUpdateProfile(t *testing.T) {
 	baseProfile := &models.Profile{ID: profileID, Nickname: "old", FirstName: "Имя", LastName: ptr("Фамилия"), Bio: ptr("bio")}
 
 	ur, pr := &testUserRepository{user: baseUser}, &testProfileRepository{profile: baseProfile}
-	uc := newTestUsecase(ur, pr, &testFileRepository{})
+	uc := newTestUsecase(ur, pr, &testFileClient{})
 	user, prof, err := uc.GetProfile(ctx, userID)
 	if err != nil || user != baseUser || prof != baseProfile {
 		t.Fatalf("GetProfile() = %#v, %#v, %v", user, prof, err)
@@ -168,39 +174,35 @@ func TestUploadAvatar(t *testing.T) {
 	userID, profileID, fileID := uuid.New(), uuid.New(), uuid.New()
 	userModel := &models.User{ID: userID}
 	profileModel := &models.Profile{ID: profileID}
-	fileModel := &mediamodel.File{ID: fileID, URL: "/uploads/avatar.png"}
+	fileModel := &models.File{ID: fileID, URL: "/uploads/avatar.png"}
 	ur := &testUserRepository{user: userModel}
 	pr := &testProfileRepository{profile: profileModel}
-	fr := &testFileRepository{file: fileModel}
-	uc := newTestUsecase(ur, pr, fr)
+	fileClient := &testFileClient{file: fileModel}
+	uc := newTestUsecase(ur, pr, fileClient)
 
-	if _, err := uc.UploadAvatar(ctx, userID, nil); err == nil {
-		t.Fatal("nil avatar accepted")
-	}
-	file := &mediamodel.FileUpload{Reader: bytes.NewReader([]byte("image")), Filename: "avatar.png", Size: 5, ContentType: "image/png"}
+	file := &models.FileUpload{Reader: bytes.NewReader([]byte("image")), Filename: "avatar.png", Size: 5, ContentType: "image/png"}
 	gotFile, err := uc.UploadAvatar(ctx, userID, file)
 	if err != nil || gotFile != fileModel || pr.iconID != fileID {
 		t.Fatalf("UploadAvatar() = %#v, %v", gotFile, err)
 	}
 
 	pr.profile = nil
-	if _, err := uc.UploadAvatar(ctx, userID, &mediamodel.FileUpload{Reader: bytes.NewReader([]byte("x")), Size: 1, ContentType: "image/png"}); !errors.Is(err, models.ErrProfileNotFound) {
+	if _, err := uc.UploadAvatar(ctx, userID, &models.FileUpload{Reader: bytes.NewReader([]byte("x")), Size: 1, ContentType: "image/png"}); !errors.Is(err, models.ErrProfileNotFound) {
 		t.Fatalf("missing profile avatar error = %v", err)
 	}
 	pr.profile = profileModel
-	fr.err = errors.New("file insert failed")
-	if _, err := uc.UploadAvatar(ctx, userID, &mediamodel.FileUpload{Reader: bytes.NewReader([]byte("x")), Size: 1, ContentType: "image/png"}); !errors.Is(err, fr.err) {
-		t.Fatalf("file insert error = %v", err)
+	fileClient.uploadErr = errors.New("file service failed")
+	if _, err := uc.UploadAvatar(ctx, userID, &models.FileUpload{Reader: bytes.NewReader([]byte("x")), Size: 1, ContentType: "image/png"}); !errors.Is(err, fileClient.uploadErr) {
+		t.Fatalf("file upload error = %v", err)
 	}
-	fr.err, fr.file = nil, nil
-	if _, err := uc.UploadAvatar(ctx, userID, &mediamodel.FileUpload{Reader: bytes.NewReader([]byte("x")), Size: 1, ContentType: "image/png"}); !errors.Is(err, models.ErrFileNotCreated) {
-		t.Fatalf("nil file error = %v", err)
-	}
-	fr.file, pr.updateIconErr = fileModel, errors.New("icon link failed")
-	if _, err := uc.UploadAvatar(ctx, userID, &mediamodel.FileUpload{Reader: bytes.NewReader([]byte("x")), Size: 1, ContentType: "image/png"}); !errors.Is(err, pr.updateIconErr) {
+	fileClient.uploadErr = nil
+	pr.updateIconErr = errors.New("icon link failed")
+	if _, err := uc.UploadAvatar(ctx, userID, &models.FileUpload{Reader: bytes.NewReader([]byte("x")), Size: 1, ContentType: "image/png"}); !errors.Is(err, pr.updateIconErr) {
 		t.Fatalf("icon update error = %v", err)
 	}
-
+	if len(fileClient.deletedIDs) != 1 || fileClient.deletedIDs[0] != fileID {
+		t.Fatalf("uploaded file cleanup IDs = %v, want [%s]", fileClient.deletedIDs, fileID)
+	}
 }
 
 func ptr(value string) *string { return &value }

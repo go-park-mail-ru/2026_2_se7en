@@ -5,24 +5,22 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
 	usecaseprofile "github.com/go-park-mail-ru/2026_2_se7en/internal/auth/usecase/profile"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/middleware"
 	"github.com/google/uuid"
-
-	mediamodel "github.com/go-park-mail-ru/2026_2_se7en/internal/media/model"
 )
 
 type profileUsecaseStub struct {
 	user                         *models.User
 	profile                      *models.Profile
 	getErr, updateErr, uploadErr error
-	file                         *mediamodel.File
+	file                         *models.File
 	updateParams                 usecaseprofile.UpdateParams
 }
 
@@ -33,7 +31,7 @@ func (s *profileUsecaseStub) UpdateProfile(_ context.Context, _ uuid.UUID, param
 	s.updateParams = params
 	return s.updateErr
 }
-func (s *profileUsecaseStub) UploadAvatar(context.Context, uuid.UUID, *mediamodel.FileUpload) (*mediamodel.File, error) {
+func (s *profileUsecaseStub) UploadAvatar(context.Context, uuid.UUID, *models.FileUpload) (*models.File, error) {
 	return s.file, s.uploadErr
 }
 func TestProfileGetAndUpdateHandlers(t *testing.T) {
@@ -104,7 +102,7 @@ func TestProfileGetAndUpdateHandlers(t *testing.T) {
 
 func TestPublicProfileAndAvatarHandlers(t *testing.T) {
 	userID := uuid.New()
-	uc := &profileUsecaseStub{user: &models.User{ID: userID, Email: "private@example.org"}, profile: &models.Profile{Nickname: "public", FirstName: "Name"}, file: &mediamodel.File{URL: "/uploads/avatar.png"}}
+	uc := &profileUsecaseStub{user: &models.User{ID: userID, Email: "private@example.org"}, profile: &models.Profile{Nickname: "public", FirstName: "Name"}, file: &models.File{URL: "/uploads/avatar.png"}}
 	delivery := NewProfileDeliveryHttpImpl(uc, nil)
 	publicReq := func(id string) *http.Request {
 		r := httptest.NewRequest(http.MethodGet, "/users/"+id, nil).WithContext(middleware.NewAuthContext(context.Background(), userID))

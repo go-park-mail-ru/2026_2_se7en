@@ -3,9 +3,9 @@ package chat
 import (
 	"strings"
 
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/model"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/models"
 
-	authmodel "github.com/go-park-mail-ru/2026_2_se7en/internal/auth/model"
+	authmodel "github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
 )
 
 func (db *ChatDB) applyPresentation() {
@@ -117,5 +117,7 @@ func MessageDBToModel(db *MessageDB) models.Message {
 		Type:             db.Type,
 		CreatedAt:        db.CreatedAt,
 		UpdatedAt:        db.UpdatedAt,
+		IsDeleted:        db.IsDeleted,
+		DeletedForMe:     db.DeletedForMe,
 	}
 }

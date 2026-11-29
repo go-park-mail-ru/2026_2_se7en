@@ -14,22 +14,16 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-type onlineCheckerFunc func(uuid.UUID) bool
-
-func (f onlineCheckerFunc) IsOnline(id uuid.UUID) bool { return f(id) }
-
 func TestUsersDelivery_HandleGetUsersList_SuccessAndPagination(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	mockUC := NewMockUsersUsecase(ctrl)
-	delivery := NewUsersDeliveryHttpImpl(mockUC, onlineCheckerFunc(func(id uuid.UUID) bool {
-		return id == uuid.MustParse("00000000-0000-0000-0000-000000000002")
-	}), slog.Default())
+	delivery := NewUsersDeliveryHttpImpl(mockUC, slog.Default())
 	requesterID := uuid.MustParse("00000000-0000-0000-0000-000000000001")
 	userID := uuid.MustParse("00000000-0000-0000-0000-000000000002")
 	iconID := uuid.New()
 	avatar := "/uploads/avatars/ada.webp"
 	mockUC.EXPECT().GetUsersList(gomock.Any(), requesterID, 3, 4, "ada").Return([]models.UserSearchResult{
-		{Profile: models.Profile{UserID: userID, Nickname: "ada_l", FirstName: "Ada", IconID: &iconID, AvatarURL: &avatar}, IsContact: true},
+		{Profile: models.Profile{UserID: userID, Nickname: "ada_l", FirstName: "Ada", IconID: &iconID, AvatarURL: &avatar}, IsOnline: true, IsContact: true},
 		{Profile: models.Profile{UserID: uuid.New(), Nickname: "ada_m", FirstName: "Ada"}},
 		{Profile: models.Profile{UserID: uuid.New(), Nickname: "ada_n", FirstName: "Ada"}},
 	}, nil)
@@ -55,7 +49,7 @@ func TestUsersDelivery_HandleGetUsersList_SuccessAndPagination(t *testing.T) {
 
 func TestUsersDelivery_HandleGetUsersList_EmptyQuerySkipsRepository(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	delivery := NewUsersDeliveryHttpImpl(NewMockUsersUsecase(ctrl), nil, slog.Default())
+	delivery := NewUsersDeliveryHttpImpl(NewMockUsersUsecase(ctrl), slog.Default())
 	userID := uuid.New()
 	req := httptest.NewRequest(http.MethodGet, "/users?q=%20%20", nil)
 	req = req.WithContext(middleware.NewAuthContext(req.Context(), userID))
@@ -70,7 +64,7 @@ func TestUsersDelivery_HandleGetUsersList_ValidatesPagination(t *testing.T) {
 	for _, path := range []string{"/users?q=ada&limit=0", "/users?q=ada&limit=nope", "/users?q=ada&offset=-1"} {
 		t.Run(path, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
-			delivery := NewUsersDeliveryHttpImpl(NewMockUsersUsecase(ctrl), nil, slog.Default())
+			delivery := NewUsersDeliveryHttpImpl(NewMockUsersUsecase(ctrl), slog.Default())
 			req := httptest.NewRequest(http.MethodGet, path, nil)
 			req = req.WithContext(middleware.NewAuthContext(req.Context(), uuid.New()))
 			rec := httptest.NewRecorder()
@@ -85,7 +79,7 @@ func TestUsersDelivery_HandleGetUsersList_ValidatesPagination(t *testing.T) {
 func TestUsersDelivery_HandleGetUsersList_UsecaseError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	mockUC := NewMockUsersUsecase(ctrl)
-	delivery := NewUsersDeliveryHttpImpl(mockUC, nil, slog.Default())
+	delivery := NewUsersDeliveryHttpImpl(mockUC, slog.Default())
 	userID := uuid.New()
 	mockUC.EXPECT().GetUsersList(gomock.Any(), userID, 21, 0, "ada").Return(nil, errors.New("db down"))
 	req := httptest.NewRequest(http.MethodGet, "/users?q=ada", nil)

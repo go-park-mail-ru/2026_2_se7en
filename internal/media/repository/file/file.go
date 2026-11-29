@@ -4,21 +4,21 @@ import (
 	"context"
 	"log/slog"
 
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/apperrors"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/postgres"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/tx"
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/media/model"
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/storage"
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/usecase/apperrors"
+	models "github.com/go-park-mail-ru/2026_2_se7en/internal/media/model"
 	"github.com/jackc/pgx/v5"
 )
 
 type FileRepositoryImpl struct {
 	log *slog.Logger
 
-	pool storage.DBPool
+	pool postgres.DBPool
 }
 
-func NewFileRepository(pool storage.DBPool, baseLog *slog.Logger) *FileRepositoryImpl {
+func NewFileRepository(pool postgres.DBPool, baseLog *slog.Logger) *FileRepositoryImpl {
 	return &FileRepositoryImpl{
 		log:  logger.Scope(baseLog, logger.LayerRepository, logger.ModuleFile),
 		pool: pool}

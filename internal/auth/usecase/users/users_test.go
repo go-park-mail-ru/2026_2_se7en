@@ -11,10 +11,20 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
+type testOnlineStatusClient map[uuid.UUID]bool
+
+func (c testOnlineStatusClient) GetOnlineStatus(_ context.Context, userIDs []uuid.UUID) (map[uuid.UUID]bool, error) {
+	statuses := make(map[uuid.UUID]bool, len(userIDs))
+	for _, userID := range userIDs {
+		statuses[userID] = c[userID]
+	}
+	return statuses, nil
+}
+
 func TestUsersUsecase_GetUsersList_ForwardsSearchAndPage(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	mockRepo := NewMockUsersRepository(ctrl)
-	usecase := NewUsersUsecase(mockRepo, slog.Default())
+	usecase := NewUsersUsecase(mockRepo, nil, testOnlineStatusClient{}, slog.Default())
 	requesterID := uuid.New()
 	expected := []models.UserSearchResult{{
 		Profile: models.Profile{UserID: uuid.New(), Nickname: "ada_l"}, IsContact: true,
@@ -33,7 +43,7 @@ func TestUsersUsecase_GetUsersList_ForwardsSearchAndPage(t *testing.T) {
 func TestUsersUsecase_GetUsersList_PropagatesRepositoryError(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	mockRepo := NewMockUsersRepository(ctrl)
-	usecase := NewUsersUsecase(mockRepo, slog.Default())
+	usecase := NewUsersUsecase(mockRepo, nil, nil, slog.Default())
 	wantErr := errors.New("repository failed")
 	mockRepo.EXPECT().GetUsersList(gomock.Any(), gomock.Any(), 11, 0, "nick").Return(nil, wantErr)
 

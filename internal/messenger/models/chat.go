@@ -5,7 +5,12 @@ import (
 
 	"github.com/google/uuid"
 
-	authmodel "github.com/go-park-mail-ru/2026_2_se7en/internal/auth/model"
+	authmodel "github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
+)
+
+const (
+	MessageDeleteScopeMe       = "me"
+	MessageDeleteScopeEveryone = "everyone"
 )
 
 type MessagePreview struct {
@@ -75,4 +80,6 @@ type Message struct {
 	Type             string
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
+	IsDeleted        bool
+	DeletedForMe     bool
 }

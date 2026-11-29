@@ -7,7 +7,7 @@ import (
 	httpjson "github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/json"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/middleware"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/model"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/models"
 	"github.com/google/uuid"
 )
 
@@ -98,7 +98,10 @@ func (d *ChatDeliveryImpl) HandleHideDialog(w http.ResponseWriter, r *http.Reque
 
 	d.broadcaster.RevokeUserFromChat(userID, chatID)
 	d.broadcaster.BroadcastToUser(userID, models.Event{Type: models.EventUnsubscribed, Payload: map[string]any{"chat_id": chatID}})
-	d.broadcaster.BroadcastToUsers([]uuid.UUID{userID}, models.Event{Type: models.EventChatActivity, Payload: map[string]any{"chat_id": chatID}})
+	d.broadcaster.BroadcastToUsers([]uuid.UUID{userID}, models.Event{
+		Type:    models.EventChatActivity,
+		Payload: ChatActivityPayload{ChatID: chatID},
+	})
 
 	w.WriteHeader(http.StatusNoContent)
 }

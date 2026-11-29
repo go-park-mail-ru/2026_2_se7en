@@ -8,7 +8,6 @@ import (
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/cookie"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/httperrors"
 	httpjson "github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/json"
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/middleware"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
 
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"

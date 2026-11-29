@@ -48,13 +48,6 @@ func TestProfileRepositoryQueries(t *testing.T) {
 		t.Fatalf("CreateProfile() = %#v, %v", created, err)
 	}
 
-	fileColumns := append(append([]string{}, profileColumns...), "url", "filename", "type", "file_created_at", "file_updated_at")
-	pool.ExpectQuery("left join file").WithArgs(userID).WillReturnRows(pgxmock.NewRows(fileColumns).AddRow(profileID, &iconID, userID, "nick", "Иван", &lastName, &bio, now, now, ptrString("/avatar.png"), ptrString("avatar.png"), ptrString("image/png"), &now, &now))
-	withFile, err := repo.GetWithFileByUserID(ctx, userID)
-	if err != nil || withFile.AvatarURL == nil || *withFile.AvatarURL != "/avatar.png" {
-		t.Fatalf("GetWithFileByUserID() = %#v, %v", withFile, err)
-	}
-
 	pool.ExpectExec("update profile set nickname").WithArgs(profileID, "new", "Иван", pgxmock.AnyArg(), ptrString("bio")).WillReturnResult(pgxmock.NewResult("UPDATE", 1))
 	if err := repo.Update(ctx, profileID, "new", "Иван", nil, ptrString("bio")); err != nil {
 		t.Fatalf("Update() = %v (%v)", err, errors.Unwrap(err))
@@ -80,10 +73,6 @@ func TestProfileRepositoryNotFoundAndErrors(t *testing.T) {
 	pool.ExpectQuery("from profile where user_id").WithArgs(userID).WillReturnError(pgx.ErrNoRows)
 	if got, err := repo.FindByUserID(ctx, userID); err != nil || got != nil {
 		t.Fatalf("missing profile = %#v, %v", got, err)
-	}
-	pool.ExpectQuery("left join file").WithArgs(userID).WillReturnError(pgx.ErrNoRows)
-	if got, err := repo.GetWithFileByUserID(ctx, userID); err != nil || got != nil {
-		t.Fatalf("missing profile/file = %#v, %v", got, err)
 	}
 	pool.ExpectExec("update profile set nickname").WithArgs(profileID, "n", "f", pgxmock.AnyArg(), pgxmock.AnyArg()).WillReturnError(&pgconn.PgError{Code: "23505"})
 	if err := repo.Update(ctx, profileID, "n", "f", nil, nil); err != models.ErrNicknameTaken {

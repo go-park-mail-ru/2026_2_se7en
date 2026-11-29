@@ -13,7 +13,7 @@ import (
 	httpjson "github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/json"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/middleware"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/model"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/models"
 	"github.com/google/uuid"
 )
 
@@ -292,11 +292,13 @@ func mapChatError(err error) *httperrors.HTTPError {
 		return httperrors.NewBadRequest("Invalid limit", []httperrors.ErrorDetail{{Field: "limit", Reason: "Limit must be >= 1"}})
 	case errors.Is(err, errInvalidChatType):
 		return httperrors.NewBadRequest("Invalid type", []httperrors.ErrorDetail{{Field: "type", Reason: "Invalid chat type"}})
-	case errors.Is(err, models.ErrChatNotFound), errors.Is(err, models.ErrChatMemberNotFound), errors.Is(err, models.ErrUserNotFound):
+	case errors.Is(err, models.ErrChatNotFound), errors.Is(err, models.ErrChatMemberNotFound), errors.Is(err, models.ErrUserNotFound), errors.Is(err, models.ErrMessageNotFound):
 		return httperrors.NewNotFound("Resource not found")
 	case errors.Is(err, models.ErrChatPermissionDenied):
 		return httperrors.NewForbidden("No permissions")
-	case errors.Is(err, models.ErrInvalidChatOperation), errors.Is(err, models.ErrMessageNotFound):
+	case errors.Is(err, models.ErrMessageContentInvalid):
+		return httperrors.NewBadRequest("Invalid message content", []httperrors.ErrorDetail{{Field: "content", Reason: "Content must not be empty and must not exceed 4096 characters"}})
+	case errors.Is(err, models.ErrInvalidChatOperation):
 		return httperrors.NewBadRequest("Validation failed", nil)
 	case errors.Is(err, models.ErrChatMemberExists):
 		return httperrors.NewConflict("Resource already exists", nil)
@@ -310,9 +312,13 @@ func mapChatError(err error) *httperrors.HTTPError {
 func (d *ChatDeliveryImpl) broadcastChatActivity(ctx context.Context, chatID uuid.UUID) {
 	userIDs, err := d.chatUsecase.GetActiveMemberIDs(ctx, chatID)
 	if err != nil {
+		d.log.ErrorContext(ctx, "Broadcast chat activity failed", logger.Error(err))
 		return
 	}
-	d.broadcaster.BroadcastToUsers(userIDs, models.Event{Type: models.EventChatActivity, Payload: map[string]any{"chat_id": chatID}})
+	d.broadcaster.BroadcastToUsers(userIDs, models.Event{
+		Type:    models.EventChatActivity,
+		Payload: ChatActivityPayload{ChatID: chatID},
+	})
 }
 
 func (d *ChatDeliveryImpl) chatOnline(chat *models.Chat, peerID *uuid.UUID) *bool {

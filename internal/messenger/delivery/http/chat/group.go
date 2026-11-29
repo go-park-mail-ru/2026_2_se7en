@@ -7,8 +7,8 @@ import (
 	httpjson "github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/json"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/middleware"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
-	mediahttp "github.com/go-park-mail-ru/2026_2_se7en/internal/media/delivery/http"
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/model"
+	mediahttp "github.com/go-park-mail-ru/2026_2_se7en/internal/media/delivery/http/avatar"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/models"
 	"github.com/google/uuid"
 )
 
@@ -359,7 +359,10 @@ func (d *ChatDeliveryImpl) HandleRemoveMember(w http.ResponseWriter, r *http.Req
 
 	d.broadcastMemberRemoved(chatID, targetID)
 	d.broadcastChatActivity(r.Context(), chatID)
-	d.broadcaster.BroadcastToUsers([]uuid.UUID{targetID}, models.Event{Type: models.EventChatActivity, Payload: map[string]any{"chat_id": chatID}})
+	d.broadcaster.BroadcastToUsers([]uuid.UUID{targetID}, models.Event{
+		Type:    models.EventChatActivity,
+		Payload: ChatActivityPayload{ChatID: chatID},
+	})
 
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -403,7 +406,10 @@ func (d *ChatDeliveryImpl) HandleLeaveGroup(w http.ResponseWriter, r *http.Reque
 
 	d.broadcastMemberRemoved(chatID, userID)
 	d.broadcastChatActivity(r.Context(), chatID)
-	d.broadcaster.BroadcastToUsers([]uuid.UUID{userID}, models.Event{Type: models.EventChatActivity, Payload: map[string]any{"chat_id": chatID}})
+	d.broadcaster.BroadcastToUsers([]uuid.UUID{userID}, models.Event{
+		Type:    models.EventChatActivity,
+		Payload: ChatActivityPayload{ChatID: chatID},
+	})
 	w.WriteHeader(http.StatusNoContent)
 }
 

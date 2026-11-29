@@ -349,9 +349,15 @@
                         "format": "date-time",
                         "type": "string"
                     },
+                    "deleted_for_me": {
+                        "type": "boolean"
+                    },
                     "id": {
                         "format": "uuid",
                         "type": "string"
+                    },
+                    "is_deleted": {
+                        "type": "boolean"
                     },
                     "is_edited": {
                         "type": "boolean"
@@ -402,6 +408,14 @@
                             "admin",
                             "member"
                         ],
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "chat.UpdateMessageRequest": {
+                "properties": {
+                    "content": {
                         "type": "string"
                     }
                 },
@@ -694,6 +708,52 @@
                     },
                     "profile": {
                         "$ref": "#/components/schemas/register.ProfileResponse"
+                    }
+                },
+                "type": "object"
+            },
+            "users.UserSearchResponse": {
+                "properties": {
+                    "first_name": {
+                        "type": "string"
+                    },
+                    "icon_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "icon_url": {
+                        "type": "string"
+                    },
+                    "is_contact": {
+                        "type": "boolean"
+                    },
+                    "is_online": {
+                        "type": "boolean"
+                    },
+                    "last_name": {
+                        "type": "string"
+                    },
+                    "nickname": {
+                        "type": "string"
+                    },
+                    "user_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "users.UsersListResponse": {
+                "properties": {
+                    "items": {
+                        "items": {
+                            "$ref": "#/components/schemas/users.UserSearchResponse"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "next_offset": {
+                        "type": "integer"
                     }
                 },
                 "type": "object"
@@ -2336,6 +2396,206 @@
                 ]
             }
         },
+        "/chats/{id}/messages/{message_id}": {
+            "delete": {
+                "description": "Удаляет сообщение только у текущего пользователя либо у всех участников",
+                "parameters": [
+                    {
+                        "description": "ID чата",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "ID сообщения",
+                        "in": "path",
+                        "name": "message_id",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Область удаления",
+                        "in": "query",
+                        "name": "scope",
+                        "required": true,
+                        "schema": {
+                            "enum": [
+                                "me",
+                                "everyone"
+                            ],
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/chat.MessageResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httperrors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httperrors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httperrors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httperrors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not Found"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Удалить сообщение",
+                "tags": [
+                    "chats"
+                ]
+            },
+            "patch": {
+                "description": "Изменяет текст сообщения, доступного только его автору",
+                "parameters": [
+                    {
+                        "description": "ID чата",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "ID сообщения",
+                        "in": "path",
+                        "name": "message_id",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/chat.UpdateMessageRequest",
+                                "summary": "request",
+                                "description": "Новый текст сообщения"
+                            }
+                        }
+                    },
+                    "description": "Новый текст сообщения",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/chat.MessageResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httperrors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httperrors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httperrors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httperrors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not Found"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Редактировать сообщение",
+                "tags": [
+                    "chats"
+                ]
+            }
+        },
         "/contacts": {
             "delete": {
                 "description": "Удаляет пользователя из списка контактов",
@@ -2821,6 +3081,91 @@
                 "summary": "Смена пароля",
                 "tags": [
                     "profile"
+                ]
+            }
+        },
+        "/users": {
+            "get": {
+                "description": "Ищет активных пользователей по части никнейма без учёта регистра; текущий пользователь не включается",
+                "parameters": [
+                    {
+                        "description": "Часть никнейма",
+                        "in": "query",
+                        "name": "q",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Размер страницы (1-50)",
+                        "in": "query",
+                        "name": "limit",
+                        "schema": {
+                            "default": 20,
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "Смещение страницы",
+                        "in": "query",
+                        "name": "offset",
+                        "schema": {
+                            "default": 0,
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/users.UsersListResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httperrors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httperrors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httperrors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal Server Error"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Поиск пользователей по никнейму",
+                "tags": [
+                    "users"
                 ]
             }
         },

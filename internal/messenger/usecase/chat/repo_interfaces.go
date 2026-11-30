@@ -24,6 +24,7 @@ type ChatRepository interface {
 	PreviewChannel(ctx context.Context, userID, chatID uuid.UUID) (*models.ChatDetail, error)
 	SubscribeChannel(ctx context.Context, userID, chatID uuid.UUID) (*models.ChatDetail, error)
 	AdvanceChannelRead(ctx context.Context, userID, chatID, messageID uuid.UUID) (bool, error)
+	RecordMessageViews(ctx context.Context, userID, chatID uuid.UUID, messageIDs []uuid.UUID) ([]models.MessageViewsCount, error)
 	CreateGroup(ctx context.Context, userID uuid.UUID, name string, description *string, members []uuid.UUID) (*models.ChatDetail, error)
 	UpdateGroup(ctx context.Context, userID, chatID uuid.UUID, name, description *string, setDescription bool, public *bool) (*models.ChatDetail, error)
 	UpdateGroupAvatar(ctx context.Context, userID, chatID, fileID uuid.UUID) (*models.ChatDetail, *uuid.UUID, error)

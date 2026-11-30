@@ -38,6 +38,7 @@ type MessageResponse struct {
 	IsRead       bool                  `json:"is_read"`
 	IsDeleted    bool                  `json:"is_deleted"`
 	DeletedForMe bool                  `json:"deleted_for_me"`
+	ViewsCount   int                   `json:"views_count"`
 	Type         string                `json:"type"`
 	CreatedAt    time.Time             `json:"created_at" format:"date-time"`
 	UpdatedAt    time.Time             `json:"updated_at" format:"date-time"`

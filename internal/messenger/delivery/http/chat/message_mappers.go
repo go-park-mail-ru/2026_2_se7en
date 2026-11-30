@@ -41,6 +41,7 @@ func MessageToResponse(message models.Message) MessageResponse {
 		IsRead:       message.IsRead,
 		IsDeleted:    message.IsDeleted,
 		DeletedForMe: message.DeletedForMe,
+		ViewsCount:   message.ViewsCount,
 		Type:         message.Type,
 		CreatedAt:    message.CreatedAt,
 		UpdatedAt:    message.UpdatedAt,

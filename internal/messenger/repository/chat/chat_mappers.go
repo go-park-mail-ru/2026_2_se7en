@@ -76,5 +76,6 @@ func MessageDBToModel(db *MessageDB) models.Message {
 		UpdatedAt:    db.UpdatedAt,
 		IsDeleted:    db.IsDeleted,
 		DeletedForMe: db.DeletedForMe,
+		ViewsCount:   db.ViewsCount,
 	}
 }

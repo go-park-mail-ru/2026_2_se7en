@@ -53,4 +53,5 @@ type MessageDB struct {
 	DeletedAt        *time.Time
 	IsDeleted        bool
 	DeletedForMe     bool
+	ViewsCount       int
 }

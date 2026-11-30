@@ -29,7 +29,10 @@ create table if not exists user_in_chat (
     role_id uuid not null,
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
-    deleted_at timestamptz
+    deleted_at timestamptz,
+    channel_read_at timestamptz,
+    channel_read_id uuid constraint chk_channel_read_position
+        check ((channel_read_at is null) = (channel_read_id is null))
 );
 
 create table if not exists sticker (
@@ -208,3 +211,17 @@ alter table message
     add column if not exists is_read boolean not null default false;
 
 insert into chat_role (type) values ('creator'), ('admin'), ('member');
+
+create index if not exists idx_message_chat_position
+    on message (chat_id, created_at desc, id desc);
+
+create table if not exists message_hidden_for_user (
+    message_id uuid not null references message(id) on delete cascade,
+    user_id uuid not null,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now(),
+    primary key (message_id, user_id)
+);
+
+create index if not exists idx_message_hidden_for_user_user_id
+    on message_hidden_for_user (user_id, message_id);

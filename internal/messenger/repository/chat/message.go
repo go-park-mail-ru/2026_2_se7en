@@ -177,18 +177,20 @@ func (r *ChatRepositoryImpl) CreateMessage(ctx context.Context, userID, chatID u
 	}
 
 	defer tx.Rollback(ctx)
-	var activeChatID uuid.UUID
+	var chatType models.ChatType
+	var actorRole models.ChatRole
 	const findMemberChat = `
-		select c.id
+		select c.type, role.type
 		from user_in_chat uc
 		join chat c on uc.chat_id = c.id
+		join chat_role role on role.id = uc.role_id
 		where uc.user_id = $1
 			and c.id = $2
 			and c.deleted_at is null
 			and uc.deleted_at is null
-		for share of c
+		for share of c, uc
 	`
-	err = tx.QueryRow(ctx, findMemberChat, userID, chatID).Scan(&activeChatID)
+	err = tx.QueryRow(ctx, findMemberChat, userID, chatID).Scan(&chatType, &actorRole)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, models.ErrChatNotFound
 	}
@@ -197,6 +199,15 @@ func (r *ChatRepositoryImpl) CreateMessage(ctx context.Context, userID, chatID u
 		r.log.ErrorContext(ctx, "CreateMessage failed", logger.Error(err))
 
 		return nil, apperrors.WrapDatabase(err)
+	}
+
+	if chatType == models.ChatTypeChannel {
+		if actorRole != models.ChatRoleCreator && actorRole != models.ChatRoleAdmin {
+			return nil, models.ErrChatPermissionDenied
+		}
+		if replyToMessageID != nil {
+			return nil, models.ErrInvalidChatOperation
+		}
 	}
 
 	var replyPreview *models.MessageReplyPreview
@@ -237,12 +248,13 @@ func (r *ChatRepositoryImpl) CreateMessage(ctx context.Context, userID, chatID u
 	var msgDB MessageDB
 	var insertedReplyToID string
 	const insertMessage = `
-		insert into message (user_id, chat_id, reply_to_message_id, sticker_id, content, type)
-		values ($1, $2, $3, $4, $5, $6)
+		insert into message (user_id, chat_id, reply_to_message_id, sticker_id, content, type, created_at, updated_at)
+		select $1, $2, $3, $4, $5, $6, stamp.ts, stamp.ts
+		from (select case when $7 = 'channel' then clock_timestamp() else now() end as ts) stamp
 		returning id, user_id, chat_id, coalesce(reply_to_message_id::text, ''), sticker_id,
 			content, is_edited, is_read, type, created_at, updated_at
 	`
-	err = tx.QueryRow(ctx, insertMessage, userID, chatID, replyToMessageID, stickerID, content, messageType).Scan(&msgDB.ID, &msgDB.UserID, &msgDB.ChatID, &insertedReplyToID, &msgDB.StickerID, &msgDB.Content, &msgDB.IsEdited, &msgDB.IsRead, &msgDB.Type, &msgDB.CreatedAt, &msgDB.UpdatedAt)
+	err = tx.QueryRow(ctx, insertMessage, userID, chatID, replyToMessageID, stickerID, content, messageType, chatType).Scan(&msgDB.ID, &msgDB.UserID, &msgDB.ChatID, &insertedReplyToID, &msgDB.StickerID, &msgDB.Content, &msgDB.IsEdited, &msgDB.IsRead, &msgDB.Type, &msgDB.CreatedAt, &msgDB.UpdatedAt)
 	if err != nil {
 		r.log.ErrorContext(ctx, "CreateMessage failed", logger.Error(err))
 

@@ -648,6 +648,11 @@ func (m *mockChatUsecase) HideDialog(context.Context, uuid.UUID, uuid.UUID) erro
 	return m.err
 }
 
+func (m *mockChatUsecase) CreateChannel(_ context.Context, userID uuid.UUID, name string, _ *string) (*models.ChatDetail, error) {
+	m.userID, m.messageContent, m.called = userID, name, true
+	return m.detail, m.err
+}
+
 func (m *mockChatUsecase) CreateGroup(context.Context, uuid.UUID, string, *string, []uuid.UUID) (*models.ChatDetail, error) {
 	m.called = true
 	return m.detail, m.err

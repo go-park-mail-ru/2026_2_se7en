@@ -15,7 +15,7 @@ func (uc *ChatUsecaseImpl) UploadGroupAvatar(ctx context.Context, userID, chatID
 	if err != nil {
 		return nil, err
 	}
-	if current.Chat.Type != "group" {
+	if kind := models.ChatType(current.Chat.Type); kind != models.ChatTypeGroup && kind != models.ChatTypeChannel {
 		return nil, models.ErrInvalidChatOperation
 	}
 	if current.Role != "creator" && current.Role != "admin" {

@@ -121,7 +121,14 @@ const sqlListUserChats = `
 				from message unread
 				where unread.chat_id = c.id
 					and unread.deleted_at is null
-					and unread.is_read = false
+					and case when c.type = 'channel' then
+						(member.channel_read_at is null or
+							(unread.created_at, unread.id) > (member.channel_read_at, member.channel_read_id))
+						and not exists (
+							select 1 from message_hidden_for_user hidden
+							where hidden.user_id = $1 and hidden.message_id = unread.id
+						)
+					else not unread.is_read end
 					and unread.user_id <> $1
 			) as unread_count,
 			greatest(

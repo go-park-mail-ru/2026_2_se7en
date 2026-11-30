@@ -20,6 +20,7 @@ type ChatRepository interface {
 	HideDialog(ctx context.Context, userID, chatID uuid.UUID) error
 
 	CreateChannel(ctx context.Context, userID uuid.UUID, name string, description *string) (*models.ChatDetail, error)
+	AdvanceChannelRead(ctx context.Context, userID, chatID, messageID uuid.UUID) (bool, error)
 	CreateGroup(ctx context.Context, userID uuid.UUID, name string, description *string, members []uuid.UUID) (*models.ChatDetail, error)
 	UpdateGroup(ctx context.Context, userID, chatID uuid.UUID, name, description *string, setDescription bool) (*models.ChatDetail, error)
 	UpdateGroupAvatar(ctx context.Context, userID, chatID, fileID uuid.UUID) (*models.ChatDetail, *uuid.UUID, error)

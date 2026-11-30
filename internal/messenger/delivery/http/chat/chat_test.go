@@ -653,6 +653,11 @@ func (m *mockChatUsecase) CreateChannel(_ context.Context, userID uuid.UUID, nam
 	return m.detail, m.err
 }
 
+func (m *mockChatUsecase) AdvanceChannelRead(_ context.Context, userID, chatID, messageID uuid.UUID) (bool, error) {
+	m.userID, m.chatID, m.targetID = userID, chatID, messageID
+	return m.readChanged, m.err
+}
+
 func (m *mockChatUsecase) CreateGroup(context.Context, uuid.UUID, string, *string, []uuid.UUID) (*models.ChatDetail, error) {
 	m.called = true
 	return m.detail, m.err

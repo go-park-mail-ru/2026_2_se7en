@@ -19,6 +19,7 @@ type ChatUsecase interface {
 	HideDialog(ctx context.Context, userID, chatID uuid.UUID) error
 
 	CreateChannel(ctx context.Context, userID uuid.UUID, name string, description *string) (*models.ChatDetail, error)
+	AdvanceChannelRead(ctx context.Context, userID, chatID, messageID uuid.UUID) (bool, error)
 	CreateGroup(ctx context.Context, userID uuid.UUID, name string, description *string, members []uuid.UUID) (*models.ChatDetail, error)
 	UpdateGroup(ctx context.Context, userID, chatID uuid.UUID, name, description *string, setDescription bool) (*models.ChatDetail, error)
 	UploadGroupAvatar(ctx context.Context, userID, chatID uuid.UUID, upload *models.FileUpload) (*models.ChatDetail, error)

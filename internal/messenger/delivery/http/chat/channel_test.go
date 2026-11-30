@@ -33,3 +33,37 @@ func TestCreateChannel(t *testing.T) {
 		t.Fatalf("expected creation event for the owner, got %+v", broadcaster)
 	}
 }
+
+func TestAdvanceChannelRead(t *testing.T) {
+	userID, chatID, postID := uuid.New(), uuid.New(), uuid.New()
+	for _, tc := range []struct {
+		name    string
+		changed bool
+		err     error
+		status  int
+	}{
+		{name: "advances", changed: true, status: http.StatusNoContent},
+		{name: "older position", status: http.StatusNoContent},
+		{name: "not a member", err: models.ErrChatNotFound, status: http.StatusNotFound},
+		{name: "post outside channel", err: models.ErrMessageNotFound, status: http.StatusNotFound},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			uc := &mockChatUsecase{readChanged: tc.changed, err: tc.err}
+			broadcaster := &mockBroadcaster{}
+			handler := httpjson.NewJSONDecoder(newTestChatDeliveryHttpImpl(uc, broadcaster).HandleAdvanceChannelRead, slog.Default())
+			req := httptest.NewRequest(http.MethodPatch, "/chats/"+chatID.String()+"/read", strings.NewReader(`{"message_id":"`+postID.String()+`"}`))
+			req.SetPathValue("id", chatID.String())
+			req = req.WithContext(middleware.NewAuthContext(req.Context(), userID))
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+
+			if rec.Code != tc.status || uc.userID != userID || uc.chatID != chatID || uc.targetID != postID {
+				t.Fatalf("unexpected response %d: %s", rec.Code, rec.Body)
+			}
+			if broadcaster.chatCalled || broadcaster.userCalled != tc.changed ||
+				(tc.changed && (broadcaster.userID != userID || broadcaster.event.Type != models.EventChatActivity)) {
+				t.Fatalf("unexpected read event: %+v", broadcaster)
+			}
+		})
+	}
+}

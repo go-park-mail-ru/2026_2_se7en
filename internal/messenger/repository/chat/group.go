@@ -286,11 +286,21 @@ func (r *ChatRepositoryImpl) AddMember(ctx context.Context, userID, chatID, newU
 		insert into user_in_chat (
 			user_id,
 			chat_id,
-			role_id
+			role_id,
+			channel_read_at,
+			channel_read_id
 		)
-		values ($1, $2, $3)
+		select $1, $2, $3, latest.created_at, latest.id
+		from (select 1) seed
+		left join lateral (
+			select created_at, id
+			from message
+			where chat_id = $2 and $4 = 'channel'
+			order by created_at desc, id desc
+			limit 1
+		) latest on true
 	`
-	if _, err := tx.Exec(ctx, insertMember, newUserID, chatID, memberRole); err != nil {
+	if _, err := tx.Exec(ctx, insertMember, newUserID, chatID, memberRole, chatType); err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 			return nil, models.ErrChatMemberExists

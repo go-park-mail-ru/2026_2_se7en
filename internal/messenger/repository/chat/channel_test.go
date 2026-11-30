@@ -90,7 +90,7 @@ func TestPrivateChannelPostgres(t *testing.T) {
 	if _, err := repo.CreateMessage(ctx, subscriber, id, nil, nil, &content, "text"); !errors.Is(err, models.ErrChatPermissionDenied) {
 		t.Fatalf("subscriber published or returned wrong error: %v", err)
 	}
-	_, err = repo.CreateMessage(ctx, admin, id, nil, nil, &content, "text")
+	post, err := repo.CreateMessage(ctx, admin, id, nil, nil, &content, "text")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,6 +99,36 @@ func TestPrivateChannelPostgres(t *testing.T) {
 	}
 	if _, err := repo.AddMember(ctx, admin, id, lateSubscriber); err != nil {
 		t.Fatal(err)
+	}
+	assertUnread := func(user uuid.UUID, want int) {
+		t.Helper()
+		items, err := repo.GetListUserChats(ctx, user, 20, "channel", nil, uuid.Nil)
+		if err != nil || len(items) != 1 || items[0].UnreadCount != want {
+			t.Fatalf("unread for %s: expected %d, got %+v, %v", user, want, items, err)
+		}
+	}
+	assertUnread(subscriber, 1)
+	assertUnread(admin, 0)
+	assertUnread(lateSubscriber, 0)
+	if history, err := repo.GetListMessages(ctx, lateSubscriber, id, 20, nil); err != nil || len(history) != 1 || history[0].ID != post.ID {
+		t.Fatalf("history for late subscriber: %+v, %v", history, err)
+	}
+	next, err := repo.CreateMessage(ctx, owner, id, nil, nil, &content, "text")
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertUnread(subscriber, 2)
+	assertUnread(lateSubscriber, 1)
+	if changed, err := repo.AdvanceChannelRead(ctx, subscriber, id, next.ID); err != nil || !changed {
+		t.Fatalf("advance failed: %t, %v", changed, err)
+	}
+	if changed, err := repo.AdvanceChannelRead(ctx, subscriber, id, post.ID); err != nil || changed {
+		t.Fatalf("older cursor moved position: %t, %v", changed, err)
+	}
+	assertUnread(subscriber, 0)
+	assertUnread(lateSubscriber, 1)
+	if _, err := repo.AdvanceChannelRead(ctx, outsider, id, next.ID); !errors.Is(err, models.ErrChatNotFound) {
+		t.Fatalf("outsider read cursor: %v", err)
 	}
 	if err := repo.RemoveMember(ctx, lateSubscriber, id, lateSubscriber); err != nil {
 		t.Fatal(err)

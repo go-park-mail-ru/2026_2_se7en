@@ -8,6 +8,7 @@ import (
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/middleware"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/models"
+	"github.com/google/uuid"
 )
 
 type CreateChannelRequest struct {
@@ -18,6 +19,17 @@ type CreateChannelRequest struct {
 func (r *CreateChannelRequest) IsValid() []httperrors.ErrorDetail {
 	fields := CreateGroupRequest{Name: r.Name, Description: r.Description}
 	return fields.IsValid()
+}
+
+type AdvanceChannelReadRequest struct {
+	MessageID uuid.UUID `json:"message_id" format:"uuid"`
+}
+
+func (r *AdvanceChannelReadRequest) IsValid() []httperrors.ErrorDetail {
+	if r.MessageID == uuid.Nil {
+		return []httperrors.ErrorDetail{{Field: "message_id", Reason: "Invalid message_id"}}
+	}
+	return nil
 }
 
 // HandleCreateChannel godoc
@@ -49,5 +61,45 @@ func (d *ChatDeliveryHttpImpl) HandleCreateChannel(w http.ResponseWriter, r *htt
 		Payload: map[string]any{"chat_id": detail.Chat.ID},
 	})
 	httpjson.WriteJSON(w, http.StatusCreated, ChatDetailToResponse(detail))
+	return nil
+}
+
+// HandleAdvanceChannelRead godoc
+// @Summary      Обновить личную позицию чтения канала
+// @Tags         chats
+// @Accept       json
+// @Security     SessionCookie
+// @Param        id path string true "ID канала" format(uuid)
+// @Param        request body AdvanceChannelReadRequest true "Последний прочитанный пост"
+// @Success      204
+// @Failure      400 {object} httperrors.ErrorResponse
+// @Failure      401 {object} httperrors.ErrorResponse
+// @Failure      404 {object} httperrors.ErrorResponse
+// @Failure      500 {object} httperrors.ErrorResponse
+// @Router       /chats/{id}/read [patch]
+func (d *ChatDeliveryHttpImpl) HandleAdvanceChannelRead(w http.ResponseWriter, r *http.Request, req *AdvanceChannelReadRequest) *httperrors.HTTPError {
+	userID, ok := middleware.UserIDFromContext(r.Context())
+	if !ok {
+		return httperrors.NewUnauthorized("Authorization required")
+	}
+
+	chatID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil || chatID == uuid.Nil {
+		return httperrors.NewBadRequest("Invalid id", nil)
+	}
+
+	changed, err := d.chatUsecase.AdvanceChannelRead(r.Context(), userID, chatID, req.MessageID)
+	if err != nil {
+		d.log.ErrorContext(r.Context(), "Advance channel read failed", logger.Error(err))
+		return mapChatError(err)
+	}
+
+	if changed {
+		d.broadcaster.BroadcastToUser(userID, models.Event{
+			Type:    models.EventChatActivity,
+			Payload: ChatActivityPayload{ChatID: chatID},
+		})
+	}
+	w.WriteHeader(http.StatusNoContent)
 	return nil
 }

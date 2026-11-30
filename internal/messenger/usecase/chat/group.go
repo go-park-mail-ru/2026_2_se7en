@@ -169,7 +169,7 @@ func (uc *ChatUsecaseImpl) AddMember(ctx context.Context, userID, chatID, newUse
 	if err != nil {
 		return nil, err
 	}
-	if current.Chat.Type != "group" {
+	if current.Chat.Type != string(models.ChatTypeGroup) && current.Chat.Type != string(models.ChatTypeChannel) {
 		return nil, models.ErrInvalidChatOperation
 	}
 	if current.Role != "creator" && current.Role != "admin" {

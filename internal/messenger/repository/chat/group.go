@@ -159,8 +159,6 @@ func (r *ChatRepositoryImpl) UpdateGroupAvatar(ctx context.Context, userID, chat
 		return nil, nil, models.ErrChatPermissionDenied
 	}
 
-	// activeRole уже заблокировал строку chat.
-	// Читаем старый ID под той же блокировкой.
 	var previousFileID *uuid.UUID
 	const findPreviousFile = `
 		select icon_id

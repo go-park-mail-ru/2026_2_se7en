@@ -7,19 +7,25 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/tools/logger"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
 )
 
 type Config struct {
-	Addr            string
-	ReadTimeout     time.Duration
-	WriteTimeout    time.Duration
-	IdleTimeout     time.Duration
-	ShutdownTimeout time.Duration
-	LogLevel        string
-	CSRFSecret      string
-	DatabaseURL     string
-	Origins         []string
+	Addr                string
+	AuthGRPCAddr        string
+	AuthGRPCTarget      string
+	MessengerGRPCAddr   string
+	MessengerGRPCTarget string
+	MediaGRPCAddr       string
+	MediaGRPCTarget     string
+	ReadTimeout         time.Duration
+	WriteTimeout        time.Duration
+	IdleTimeout         time.Duration
+	ShutdownTimeout     time.Duration
+	LogLevel            string
+	CSRFSecret          string
+	DatabaseURL         string
+	Origins             []string
 }
 
 func Load() (Config, error) {
@@ -27,14 +33,22 @@ func Load() (Config, error) {
 	var err error
 
 	cfg.Addr = getEnv("ADDR", ":8080")
+	cfg.AuthGRPCAddr = getEnv("AUTH_GRPC_ADDR", ":9090")
+	cfg.AuthGRPCTarget = getEnv("AUTH_GRPC_TARGET", "localhost:9090")
+	cfg.MessengerGRPCAddr = getEnv("MESSENGER_GRPC_ADDR", ":9090")
+	cfg.MessengerGRPCTarget = getEnv("MESSENGER_GRPC_TARGET", "localhost:9091")
+	cfg.MediaGRPCAddr = getEnv("MEDIA_GRPC_ADDR", ":9090")
+	cfg.MediaGRPCTarget = getEnv("MEDIA_GRPC_TARGET", "localhost:9092")
 	cfg.CSRFSecret = getEnv("CSRF_SECRET", "")
 	cfg.LogLevel = strings.ToLower(getEnv("LOG_LEVEL", logger.LevelInfo))
+
 	if _, err := logger.ParseLevel(cfg.LogLevel); err != nil {
 		return Config{}, err
 	}
+
 	cfg.DatabaseURL = getEnv("DATABASE_URL", "")
 	if cfg.DatabaseURL == "" {
-		return Config{}, errors.New("DatabaseURL are required")
+		return Config{}, errors.New("DatabaseURL is required")
 	}
 
 	for _, value := range strings.Split(getEnv("ORIGINS", ""), ",") {
@@ -64,23 +78,22 @@ func Load() (Config, error) {
 }
 
 func getEnv(key, fallback string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
+	if value := os.Getenv(key); value != "" {
+		return value
 	}
-
 	return fallback
 }
 
 func getEnvDuration(key string, fallback time.Duration) (time.Duration, error) {
-	v, ok := os.LookupEnv(key)
-	if !ok || v == "" {
+	value, ok := os.LookupEnv(key)
+	if !ok || value == "" {
 		return fallback, nil
 	}
 
-	d, err := time.ParseDuration(v)
+	duration, err := time.ParseDuration(value)
 	if err != nil {
-		return 0, fmt.Errorf("config: invalid %s=%q: %w", key, v, err)
+		return 0, fmt.Errorf("config: invalid %s=%q: %w", key, value, err)
 	}
 
-	return d, nil
+	return duration, nil
 }

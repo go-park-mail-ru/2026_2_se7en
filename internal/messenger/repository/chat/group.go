@@ -1,0 +1,451 @@
+package chat
+
+import (
+	"context"
+	"errors"
+
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/apperrors"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/models"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+)
+
+func (r *ChatRepositoryImpl) CreateGroup(ctx context.Context, userID uuid.UUID, name string, description *string, members []uuid.UUID) (*models.ChatDetail, error) {
+	if len(members)+1 > 100 {
+		return nil, models.ErrChatMemberLimit
+	}
+
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, apperrors.WrapDatabase(err)
+	}
+	defer tx.Rollback(ctx)
+
+	const insertGroup = `
+		insert into chat (
+			name,
+			description,
+			type,
+			members_count
+		)
+		values ($1, $2, 'group', $3)
+		returning id
+	`
+
+	var chatID uuid.UUID
+	err = tx.QueryRow(ctx, insertGroup, name, description, len(members)+1).Scan(&chatID)
+	if err != nil {
+		r.log.ErrorContext(ctx, "CreateGroup failed", logger.Error(err))
+		return nil, apperrors.WrapDatabase(err)
+	}
+
+	creatorRole, err := role(ctx, tx, "creator")
+	if err != nil {
+		return nil, err
+	}
+	memberRole, err := role(ctx, tx, "member")
+	if err != nil {
+		return nil, err
+	}
+
+	const insertCreator = `
+		insert into user_in_chat (
+			user_id,
+			chat_id,
+			role_id
+		)
+		values ($1, $2, $3)
+	`
+	if _, err := tx.Exec(ctx, insertCreator, userID, chatID, creatorRole); err != nil {
+		return nil, apperrors.WrapDatabase(err)
+	}
+
+	const insertMembers = `
+		insert into user_in_chat (
+			user_id,
+			chat_id,
+			role_id
+		)
+		select requested.user_id, $2, $3
+		from unnest(
+			$1::uuid[]
+		) as requested(user_id)
+	`
+	if _, err := tx.Exec(ctx, insertMembers, members, chatID, memberRole); err != nil {
+		return nil, apperrors.WrapDatabase(err)
+	}
+
+	detail, err := scanDetail(tx.QueryRow(ctx, sqlFindForUser, userID, chatID))
+	if err != nil {
+		return nil, err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, apperrors.WrapDatabase(err)
+	}
+	return detail, nil
+}
+
+func (r *ChatRepositoryImpl) UpdateGroup(ctx context.Context, userID, chatID uuid.UUID, name, description *string, setDescription bool) (*models.ChatDetail, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, apperrors.WrapDatabase(err)
+	}
+	defer tx.Rollback(ctx)
+
+	chatType, roleType, err := activeRole(ctx, tx, userID, chatID)
+	if err != nil {
+		return nil, err
+	}
+	if chatType != "group" {
+		return nil, models.ErrChatNotFound
+	}
+	if roleType != "creator" && roleType != "admin" {
+		return nil, models.ErrChatPermissionDenied
+	}
+
+	const updateGroup = `
+		update chat
+		set name = coalesce($2, name),
+			description = case
+				when $3 then $4
+				else description
+			end,
+			updated_at = now()
+		where id = $1
+	`
+	if _, err := tx.Exec(ctx, updateGroup, chatID, name, setDescription, description); err != nil {
+		return nil, apperrors.WrapDatabase(err)
+	}
+
+	detail, err := scanDetail(tx.QueryRow(ctx, sqlFindForUser, userID, chatID))
+	if err != nil {
+		return nil, err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, apperrors.WrapDatabase(err)
+	}
+	return detail, nil
+}
+
+func (r *ChatRepositoryImpl) UpdateGroupAvatar(ctx context.Context, userID, chatID, fileID uuid.UUID) (*models.ChatDetail, *uuid.UUID, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, nil, apperrors.WrapDatabase(err)
+	}
+	defer tx.Rollback(ctx)
+
+	chatType, roleType, err := activeRole(ctx, tx, userID, chatID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if chatType != "group" {
+		return nil, nil, models.ErrInvalidChatOperation
+	}
+	if roleType != "creator" && roleType != "admin" {
+		return nil, nil, models.ErrChatPermissionDenied
+	}
+
+	// activeRole уже заблокировал строку chat.
+	// Читаем старый ID под той же блокировкой.
+	var previousFileID *uuid.UUID
+	const findPreviousFile = `
+		select icon_id
+		from chat
+		where id = $1
+	`
+	if err := tx.QueryRow(ctx, findPreviousFile, chatID).Scan(&previousFileID); err != nil {
+		return nil, nil, apperrors.WrapDatabase(err)
+	}
+
+	const updateAvatar = `
+		update chat
+		set icon_id = $2,
+			updated_at = now()
+		where id = $1
+	`
+	if _, err := tx.Exec(ctx, updateAvatar, chatID, fileID); err != nil {
+		return nil, nil, apperrors.WrapDatabase(err)
+	}
+
+	detail, err := scanDetail(tx.QueryRow(ctx, sqlFindForUser, userID, chatID))
+	if err != nil {
+		return nil, nil, err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, nil, apperrors.WrapDatabase(err)
+	}
+	return detail, previousFileID, nil
+}
+
+func (r *ChatRepositoryImpl) GetListMembers(ctx context.Context, userID, chatID uuid.UUID) ([]models.ChatMember, error) {
+	const query = `
+		select member.user_id, role.type
+		from user_in_chat member
+		join chat_role role
+			on role.id = member.role_id
+		where member.chat_id = $1
+			and member.deleted_at is null
+			and exists (
+				select 1
+				from user_in_chat requester
+				join chat c
+					on c.id = requester.chat_id
+					and c.deleted_at is null
+				where requester.chat_id = $1
+					and requester.user_id = $2
+					and requester.deleted_at is null
+			)
+		order by role.type, member.user_id
+	`
+
+	rows, err := r.pool.Query(ctx, query, chatID, userID)
+	if err != nil {
+		return nil, apperrors.WrapDatabase(err)
+	}
+	defer rows.Close()
+
+	members := make([]models.ChatMember, 0)
+	for rows.Next() {
+		var member models.ChatMember
+		if err := rows.Scan(&member.UserID, &member.Role); err != nil {
+			return nil, apperrors.WrapDatabase(err)
+		}
+		members = append(members, member)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, apperrors.WrapDatabase(err)
+	}
+	return members, nil
+}
+
+func (r *ChatRepositoryImpl) AddMember(ctx context.Context, userID, chatID, newUserID uuid.UUID) (*models.ChatMember, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, apperrors.WrapDatabase(err)
+	}
+	defer tx.Rollback(ctx)
+
+	chatType, roleType, err := activeRole(ctx, tx, userID, chatID)
+	if err != nil {
+		return nil, err
+	}
+	if chatType != "group" {
+		return nil, models.ErrInvalidChatOperation
+	}
+	if roleType != "creator" && roleType != "admin" {
+		return nil, models.ErrChatPermissionDenied
+	}
+
+	const memberExists = `
+		select exists (
+			select 1
+			from user_in_chat
+			where user_id = $1
+				and chat_id = $2
+				and deleted_at is null
+		)
+	`
+	var exists bool
+	if err := tx.QueryRow(ctx, memberExists, newUserID, chatID).Scan(&exists); err != nil {
+		return nil, apperrors.WrapDatabase(err)
+	}
+	if exists {
+		return nil, models.ErrChatMemberExists
+	}
+
+	const countMembers = `
+		select count(*)
+		from user_in_chat
+		where chat_id = $1
+			and deleted_at is null
+	`
+	var memberCount int
+	if err := tx.QueryRow(ctx, countMembers, chatID).Scan(&memberCount); err != nil {
+		return nil, apperrors.WrapDatabase(err)
+	}
+	if memberCount >= 100 {
+		return nil, models.ErrChatMemberLimit
+	}
+
+	memberRole, err := role(ctx, tx, "member")
+	if err != nil {
+		return nil, err
+	}
+
+	const insertMember = `
+		insert into user_in_chat (
+			user_id,
+			chat_id,
+			role_id
+		)
+		values ($1, $2, $3)
+	`
+	if _, err := tx.Exec(ctx, insertMember, newUserID, chatID, memberRole); err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return nil, models.ErrChatMemberExists
+		}
+		return nil, apperrors.WrapDatabase(err)
+	}
+
+	const updateCount = `
+		update chat
+		set members_count = members_count + 1,
+			updated_at = now()
+		where id = $1
+	`
+	if _, err := tx.Exec(ctx, updateCount, chatID); err != nil {
+		return nil, apperrors.WrapDatabase(err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, apperrors.WrapDatabase(err)
+	}
+
+	return &models.ChatMember{
+		UserID: newUserID,
+		Role:   "member",
+	}, nil
+}
+
+func (r *ChatRepositoryImpl) UpdateMemberRole(ctx context.Context, userID, chatID, targetID uuid.UUID, newRole string) (*models.ChatMember, error) {
+	if newRole != "admin" && newRole != "member" {
+		return nil, models.ErrInvalidChatOperation
+	}
+
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, apperrors.WrapDatabase(err)
+	}
+	defer tx.Rollback(ctx)
+
+	chatType, actorRole, err := activeRole(ctx, tx, userID, chatID)
+	if err != nil {
+		return nil, err
+	}
+	if chatType != "group" {
+		return nil, models.ErrInvalidChatOperation
+	}
+	if actorRole != "creator" || targetID == userID {
+		return nil, models.ErrChatPermissionDenied
+	}
+
+	const findTargetRole = `
+		select role.type
+		from user_in_chat member
+		join chat_role role
+			on role.id = member.role_id
+		where member.chat_id = $1
+			and member.user_id = $2
+			and member.deleted_at is null
+		for update of member
+	`
+	var targetRole string
+	err = tx.QueryRow(ctx, findTargetRole, chatID, targetID).Scan(&targetRole)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, models.ErrChatMemberNotFound
+	}
+	if err != nil {
+		return nil, apperrors.WrapDatabase(err)
+	}
+	if targetRole == "creator" {
+		return nil, models.ErrChatPermissionDenied
+	}
+
+	const updateRole = `
+		update user_in_chat member
+		set role_id = role.id,
+			updated_at = now()
+		from chat_role role
+		where member.chat_id = $1
+			and member.user_id = $2
+			and member.deleted_at is null
+			and role.type = $3
+	`
+	if _, err := tx.Exec(ctx, updateRole, chatID, targetID, newRole); err != nil {
+		return nil, apperrors.WrapDatabase(err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, apperrors.WrapDatabase(err)
+	}
+
+	return &models.ChatMember{
+		UserID: targetID,
+		Role:   newRole,
+	}, nil
+}
+
+func (r *ChatRepositoryImpl) RemoveMember(ctx context.Context, userID, chatID, targetID uuid.UUID) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return apperrors.WrapDatabase(err)
+	}
+	defer tx.Rollback(ctx)
+
+	chatType, actorRole, err := activeRole(ctx, tx, userID, chatID)
+	if err != nil {
+		return err
+	}
+	if chatType != "group" {
+		return models.ErrInvalidChatOperation
+	}
+
+	const findTargetRole = `
+		select role.type
+		from user_in_chat member
+		join chat_role role
+			on role.id = member.role_id
+		where member.chat_id = $1
+			and member.user_id = $2
+			and member.deleted_at is null
+	`
+	var targetRole string
+	err = tx.QueryRow(ctx, findTargetRole, chatID, targetID).Scan(&targetRole)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return models.ErrChatMemberNotFound
+	}
+	if err != nil {
+		return apperrors.WrapDatabase(err)
+	}
+
+	if targetRole == "creator" {
+		return models.ErrChatPermissionDenied
+	}
+	if targetID != userID && actorRole != "creator" && (actorRole != "admin" || targetRole == "admin") {
+		return models.ErrChatPermissionDenied
+	}
+
+	const removeMember = `
+		update user_in_chat
+		set deleted_at = now(),
+			updated_at = now()
+		where chat_id = $1
+			and user_id = $2
+			and deleted_at is null
+	`
+	if _, err := tx.Exec(ctx, removeMember, chatID, targetID); err != nil {
+		return apperrors.WrapDatabase(err)
+	}
+
+	const updateCount = `
+		update chat
+		set members_count = members_count - 1,
+			updated_at = now()
+		where id = $1
+	`
+	if _, err := tx.Exec(ctx, updateCount, chatID); err != nil {
+		return apperrors.WrapDatabase(err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return apperrors.WrapDatabase(err)
+	}
+	return nil
+}

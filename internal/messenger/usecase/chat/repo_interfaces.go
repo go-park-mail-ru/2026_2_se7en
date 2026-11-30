@@ -12,7 +12,8 @@ import (
 type ChatRepository interface {
 	IsMember(ctx context.Context, userID, chatID uuid.UUID) (*models.ChatMembership, error)
 	GetActiveMemberIDs(ctx context.Context, chatID uuid.UUID) ([]uuid.UUID, error)
-	GetListUserChats(ctx context.Context, userID uuid.UUID, limit int, chatType string, cursorTime *time.Time, cursorID uuid.UUID) ([]*models.ChatListItem, error)
+	GetListUserChats(ctx context.Context, userID uuid.UUID, limit int, chatType string, cursorTime *time.Time, cursorID uuid.UUID, search string, peerMatches []uuid.UUID) ([]*models.ChatListItem, error)
+	GetDialogPeerIDs(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error)
 	GetChat(ctx context.Context, userID, chatID uuid.UUID) (*models.ChatDetail, error)
 	DeleteChat(ctx context.Context, userID, chatID uuid.UUID) error
 
@@ -30,6 +31,8 @@ type ChatRepository interface {
 	RemoveMember(ctx context.Context, userID, chatID, targetID uuid.UUID) error
 
 	MessageExists(ctx context.Context, chatID, messageID uuid.UUID) (bool, error)
+	SearchMessages(ctx context.Context, userID uuid.UUID, chatID, before *uuid.UUID, limit int, query string) ([]models.Message, error)
+	GetForwardMessages(ctx context.Context, userID, chatID uuid.UUID, limit int, after *uuid.UUID) ([]models.Message, error)
 	GetListMessages(ctx context.Context, userID, chatID uuid.UUID, limit int, before *uuid.UUID) ([]models.Message, error)
 	CreateMessage(ctx context.Context, userID, chatID uuid.UUID, replyToMessageID, stickerID *uuid.UUID, content *string, messageType string) (*models.Message, error)
 	UpdateMessage(ctx context.Context, userID, chatID, messageID uuid.UUID, content string) (*models.Message, bool, error)

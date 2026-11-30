@@ -27,6 +27,7 @@ func (r *UpdateMessageRequest) IsValid() []httperrors.ErrorDetail {
 }
 
 type MessageResponse struct {
+	ChatName     string                `json:"chat_name,omitempty"`
 	ID           uuid.UUID             `json:"id" format:"uuid"`
 	UserID       uuid.UUID             `json:"user_id" format:"uuid"`
 	ChatID       uuid.UUID             `json:"chat_id" format:"uuid"`
@@ -51,5 +52,7 @@ type MessageReplyResponse struct {
 }
 
 type ListMessagesResponse struct {
-	Items []MessageResponse `json:"items"`
+	Items         []MessageResponse `json:"items"`
+	FirstUnreadID *uuid.UUID        `json:"first_unread_id,omitempty"`
+	HasMore       bool              `json:"has_more,omitempty"`
 }

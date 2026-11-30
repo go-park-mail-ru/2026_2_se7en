@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -44,8 +45,24 @@ func (uc *ChatUsecaseImpl) GetListUserChats(
 	chatType string,
 	cursorTime *time.Time,
 	cursorID uuid.UUID,
+	search string,
 ) ([]*models.ChatListItem, error) {
-	items, err := uc.repo.GetListUserChats(ctx, userID, limit, chatType, cursorTime, cursorID)
+	var peerMatches []uuid.UUID
+	if search != "" && (chatType == "" || chatType == "dialog") {
+		peerIDs, err := uc.repo.GetDialogPeerIDs(ctx, userID)
+		if err != nil {
+			return nil, err
+		}
+		for batch := range slices.Chunk(peerIDs, 100) {
+			ids, err := uc.userClient.FilterIDByQuery(ctx, batch, search)
+			if err != nil {
+				return nil, err
+			}
+			peerMatches = append(peerMatches, ids...)
+		}
+	}
+
+	items, err := uc.repo.GetListUserChats(ctx, userID, limit, chatType, cursorTime, cursorID, search, peerMatches)
 	if err != nil {
 		uc.log.ErrorContext(ctx, "GetListUserChats failed", logger.Error(err))
 		return nil, err
@@ -152,23 +169,25 @@ func applyDialogProfile(chat *models.Chat, iconURL **string, profile *models.Mem
 	if chat == nil {
 		return
 	}
-	if profile == nil {
-		chat.Name = "Удалённый пользователь"
-		return
+	chat.Name = dialogName(profile)
+	if profile != nil {
+		*iconURL = profile.AvatarURL
 	}
+}
 
+func dialogName(profile *models.MemberProfile) string {
+	if profile == nil {
+		return "Удалённый пользователь"
+	}
 	parts := []string{profile.FirstName}
 	if profile.LastName != nil {
 		parts = append(parts, *profile.LastName)
 	}
-
 	name := strings.TrimSpace(strings.Join(parts, " "))
 	if name == "" {
-		name = profile.Nickname
+		return profile.Nickname
 	}
-
-	chat.Name = name
-	*iconURL = profile.AvatarURL
+	return name
 }
 
 func (uc *ChatUsecaseImpl) UpdateMessage(

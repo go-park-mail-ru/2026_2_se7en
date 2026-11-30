@@ -106,7 +106,12 @@ func (d *UsersDeliveryGrpcImpl) FilterIDByQuery(ctx context.Context, request *au
 			return nil, grpcerrors.ToStatus(err, "could not filter user IDs")
 		}
 
-		if query == "" || strings.Contains(strings.ToLower(profile.Nickname), query) {
+		name := profile.FirstName
+		if profile.LastName != nil {
+			name += " " + *profile.LastName
+		}
+		if strings.Contains(strings.ToLower(profile.Nickname), query) ||
+			strings.Contains(strings.ToLower(strings.TrimSpace(name)), query) {
 			response.FilteredUserIds = append(response.FilteredUserIds, id.String())
 		}
 	}

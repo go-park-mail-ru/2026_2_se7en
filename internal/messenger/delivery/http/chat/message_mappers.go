@@ -33,6 +33,7 @@ func MessageToResponse(message models.Message) MessageResponse {
 		ID:           message.ID,
 		UserID:       message.UserID,
 		ChatID:       message.ChatID,
+		ChatName:     message.ChatName,
 		ReplyTo:      replyTo,
 		StickerID:    stickerID,
 		Content:      content,

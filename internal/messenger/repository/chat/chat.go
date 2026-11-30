@@ -139,7 +139,8 @@ const sqlListUserChats = `
 			(
 				select count(*)
 				from message unread
-				where unread.chat_id = c.id
+				where member.id is not null
+					and unread.chat_id = c.id
 					and unread.deleted_at is null
 					and case when c.type = 'channel' then
 						(member.channel_read_at is null or
@@ -159,7 +160,7 @@ const sqlListUserChats = `
 				)
 			) as activity_at
 		from chat c
-		join user_in_chat member
+		left join user_in_chat member
 			on member.chat_id = c.id
 			and member.user_id = $1
 			and member.deleted_at is null
@@ -171,12 +172,14 @@ const sqlListUserChats = `
 				m.type,
 				m.created_at
 			from message m
-			where m.chat_id = c.id
+			where member.id is not null
+				and m.chat_id = c.id
 				and m.deleted_at is null
 			order by m.created_at desc, m.id desc
 			limit 1
 		) last_message on true
 		where c.deleted_at is null
+			and (member.id is not null or ($6 <> '' and c.type = 'channel' and c.is_public))
 			and (
 				$3::text = ''
 				or c.type::text = $3::text
@@ -211,7 +214,7 @@ const sqlListUserChats = `
 	limit $2
 `
 
-const sqlFindForUser = `
+const sqlChatDetail = `
 	select
 		c.id,
 		c.icon_id,
@@ -223,18 +226,20 @@ const sqlFindForUser = `
 		c.created_at,
 		c.updated_at,
 		c.deleted_at,
-		role.type
+		coalesce(role.type, 'guest'), c.is_public
 	from chat c
-	join user_in_chat member
+	left join user_in_chat member
 		on member.chat_id = c.id
 		and member.user_id = $1
 		and member.deleted_at is null
-	join chat_role role
+	left join chat_role role
 		on role.id = member.role_id
 	` + sqlPeerIDJoin + `
 	where c.id = $2
 		and c.deleted_at is null
 `
+
+const sqlFindForUser = sqlChatDetail + ` and member.id is not null`
 
 func (r *ChatRepositoryImpl) GetListUserChats(
 	ctx context.Context,
@@ -305,6 +310,7 @@ func (r *ChatRepositoryImpl) GetListUserChats(
 }
 
 func scanDetail(row pgx.Row) (*models.ChatDetail, error) {
+	var public bool
 	var db ChatDetailDB
 	chat := &db.Chat
 
@@ -319,7 +325,7 @@ func scanDetail(row pgx.Row) (*models.ChatDetail, error) {
 		&chat.CreatedAt,
 		&chat.UpdatedAt,
 		&chat.DeletedAt,
-		&db.Role,
+		&db.Role, &public,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, models.ErrChatNotFound
@@ -328,7 +334,9 @@ func scanDetail(row pgx.Row) (*models.ChatDetail, error) {
 		return nil, apperrors.WrapDatabase(err)
 	}
 
-	return ChatDetailDBToModel(&db), nil
+	detail := ChatDetailDBToModel(&db)
+	detail.IsPublic = public
+	return detail, nil
 }
 
 func (r *ChatRepositoryImpl) GetChat(ctx context.Context, userID, chatID uuid.UUID) (*models.ChatDetail, error) {

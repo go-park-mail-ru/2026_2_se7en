@@ -70,5 +70,14 @@ func ChatDetailToResponse(detail *models.ChatDetail) *ChatDetailResponse {
 		chat.IconURL = detail.IconURL
 		chat.IsOnline = detail.IsOnline
 	}
-	return &ChatDetailResponse{Chat: chat, Role: detail.Role}
+	response := &ChatDetailResponse{Chat: chat, Role: detail.Role}
+	if chat != nil && chat.Type == "channel" {
+		subscribed := detail.Role != "guest"
+		response.IsSubscribed = &subscribed
+		response.IsPublic = &detail.IsPublic
+		if detail.IsPublic {
+			response.Link = "/api/v1/chats/" + chat.ID.String() + "/preview"
+		}
+	}
+	return response
 }

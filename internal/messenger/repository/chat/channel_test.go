@@ -67,7 +67,55 @@ func TestPrivateChannelPostgres(t *testing.T) {
 
 	repo := NewChatRepository(pool, slog.Default())
 	owner, admin, subscriber, lateSubscriber, outsider := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
-	channel, err := repo.CreateChannel(ctx, owner, "Объявления", nil)
+	publicChannel, err := repo.CreateChannel(ctx, owner, "Public announcements", nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	publicID := publicChannel.Chat.ID
+	guest, err := repo.PreviewChannel(ctx, outsider, publicID)
+	if err != nil || guest.Role != "guest" || !guest.IsPublic {
+		t.Fatalf("guest preview: %+v %v", guest, err)
+	}
+	if _, err := repo.GetChat(ctx, outsider, publicID); !errors.Is(err, models.ErrChatNotFound) {
+		t.Fatalf("guest membership: %v", err)
+	}
+	content := "Пост для подписчиков"
+	if _, err := repo.CreateMessage(ctx, owner, publicID, nil, nil, &content, "text"); err != nil {
+		t.Fatal(err)
+	}
+	items, err := repo.GetListUserChats(ctx, outsider, 20, "", nil, uuid.Nil, "ANNOUNCE", nil)
+	if err != nil || len(items) != 1 || items[0].Chat.ID != publicID ||
+		items[0].LastMessage != nil || items[0].UnreadCount != 0 {
+		t.Fatalf("public channel search: %+v, %v", items, err)
+	}
+	items, err = repo.GetListUserChats(ctx, outsider, 20, "channel", nil, uuid.Nil, "", nil)
+	if err != nil || len(items) != 0 {
+		t.Fatalf("guest channel list: %+v, %v", items, err)
+	}
+	for range 2 {
+		member, err := repo.SubscribeChannel(ctx, outsider, publicID)
+		if err != nil || member.Role != "member" || member.Chat.MembersCount != 2 {
+			t.Fatalf("subscribe: %+v %v", member, err)
+		}
+	}
+	private := false
+	if _, err := repo.UpdateGroup(ctx, outsider, publicID, nil, nil, false, &private); !errors.Is(err, models.ErrChatPermissionDenied) {
+		t.Fatalf("member visibility update: %v", err)
+	}
+	if _, err := repo.UpdateGroup(ctx, owner, publicID, nil, nil, false, &private); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.PreviewChannel(ctx, subscriber, publicID); !errors.Is(err, models.ErrChatNotFound) {
+		t.Fatalf("private preview: %v", err)
+	}
+	if _, err := repo.SubscribeChannel(ctx, subscriber, publicID); !errors.Is(err, models.ErrChatNotFound) {
+		t.Fatalf("private subscribe: %v", err)
+	}
+	items, err = repo.GetListUserChats(ctx, subscriber, 20, "", nil, uuid.Nil, "announce", nil)
+	if err != nil || len(items) != 0 {
+		t.Fatalf("private channel search: %+v, %v", items, err)
+	}
+	channel, err := repo.CreateChannel(ctx, owner, "Объявления", nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +134,7 @@ func TestPrivateChannelPostgres(t *testing.T) {
 	if _, err := repo.UpdateMemberRole(ctx, owner, id, admin, "admin"); err != nil {
 		t.Fatal(err)
 	}
-	content := "Новый пост"
+	content = "Новый пост"
 	if _, err := repo.CreateMessage(ctx, subscriber, id, nil, nil, &content, "text"); !errors.Is(err, models.ErrChatPermissionDenied) {
 		t.Fatalf("subscriber published or returned wrong error: %v", err)
 	}

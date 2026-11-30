@@ -13,10 +13,10 @@ import (
 )
 
 func (r *ChatRepositoryImpl) CreateGroup(ctx context.Context, userID uuid.UUID, name string, description *string, members []uuid.UUID) (*models.ChatDetail, error) {
-	return r.createCommunity(ctx, userID, name, description, members, models.ChatTypeGroup)
+	return r.createCommunity(ctx, userID, name, description, members, models.ChatTypeGroup, false)
 }
 
-func (r *ChatRepositoryImpl) createCommunity(ctx context.Context, userID uuid.UUID, name string, description *string, members []uuid.UUID, chatType models.ChatType) (*models.ChatDetail, error) {
+func (r *ChatRepositoryImpl) createCommunity(ctx context.Context, userID uuid.UUID, name string, description *string, members []uuid.UUID, chatType models.ChatType, public bool) (*models.ChatDetail, error) {
 	if len(members)+1 > 100 {
 		return nil, models.ErrChatMemberLimit
 	}
@@ -32,14 +32,14 @@ func (r *ChatRepositoryImpl) createCommunity(ctx context.Context, userID uuid.UU
 			name,
 			description,
 			type,
-			members_count
+			members_count, is_public
 		)
-		values ($1, $2, $3, $4)
+		values ($1, $2, $3, $4, $5)
 		returning id
 	`
 
 	var chatID uuid.UUID
-	err = tx.QueryRow(ctx, insertChat, name, description, chatType, len(members)+1).Scan(&chatID)
+	err = tx.QueryRow(ctx, insertChat, name, description, chatType, len(members)+1, public).Scan(&chatID)
 	if err != nil {
 		r.log.ErrorContext(ctx, "CreateGroup failed", logger.Error(err))
 		return nil, apperrors.WrapDatabase(err)
@@ -92,7 +92,7 @@ func (r *ChatRepositoryImpl) createCommunity(ctx context.Context, userID uuid.UU
 	return detail, nil
 }
 
-func (r *ChatRepositoryImpl) UpdateGroup(ctx context.Context, userID, chatID uuid.UUID, name, description *string, setDescription bool) (*models.ChatDetail, error) {
+func (r *ChatRepositoryImpl) UpdateGroup(ctx context.Context, userID, chatID uuid.UUID, name, description *string, setDescription bool, public *bool) (*models.ChatDetail, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return nil, apperrors.WrapDatabase(err)
@@ -110,9 +110,15 @@ func (r *ChatRepositoryImpl) UpdateGroup(ctx context.Context, userID, chatID uui
 		return nil, models.ErrChatPermissionDenied
 	}
 
+	if public != nil && chatType != models.ChatTypeChannel {
+		return nil, models.ErrInvalidChatOperation
+	}
+	if public != nil && roleType != models.ChatRoleCreator {
+		return nil, models.ErrChatPermissionDenied
+	}
 	const updateGroup = `
 		update chat
-		set name = coalesce($2, name),
+		set is_public = coalesce($5, is_public), name = coalesce($2, name),
 			description = case
 				when $3 then $4
 				else description
@@ -120,7 +126,7 @@ func (r *ChatRepositoryImpl) UpdateGroup(ctx context.Context, userID, chatID uui
 			updated_at = now()
 		where id = $1
 	`
-	if _, err := tx.Exec(ctx, updateGroup, chatID, name, setDescription, description); err != nil {
+	if _, err := tx.Exec(ctx, updateGroup, chatID, name, setDescription, description, public); err != nil {
 		return nil, apperrors.WrapDatabase(err)
 	}
 
@@ -246,6 +252,20 @@ func (r *ChatRepositoryImpl) AddMember(ctx context.Context, userID, chatID, newU
 		return nil, models.ErrChatPermissionDenied
 	}
 
+	if err := insertCommunityMember(ctx, tx, chatID, newUserID, chatType); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, apperrors.WrapDatabase(err)
+	}
+
+	return &models.ChatMember{
+		UserID: newUserID,
+		Role:   "member",
+	}, nil
+}
+
+func insertCommunityMember(ctx context.Context, tx pgx.Tx, chatID, newUserID uuid.UUID, chatType models.ChatType) error {
 	const memberExists = `
 		select exists (
 			select 1
@@ -257,10 +277,10 @@ func (r *ChatRepositoryImpl) AddMember(ctx context.Context, userID, chatID, newU
 	`
 	var exists bool
 	if err := tx.QueryRow(ctx, memberExists, newUserID, chatID).Scan(&exists); err != nil {
-		return nil, apperrors.WrapDatabase(err)
+		return apperrors.WrapDatabase(err)
 	}
 	if exists {
-		return nil, models.ErrChatMemberExists
+		return models.ErrChatMemberExists
 	}
 
 	const countMembers = `
@@ -271,15 +291,15 @@ func (r *ChatRepositoryImpl) AddMember(ctx context.Context, userID, chatID, newU
 	`
 	var memberCount int
 	if err := tx.QueryRow(ctx, countMembers, chatID).Scan(&memberCount); err != nil {
-		return nil, apperrors.WrapDatabase(err)
+		return apperrors.WrapDatabase(err)
 	}
 	if memberCount >= 100 {
-		return nil, models.ErrChatMemberLimit
+		return models.ErrChatMemberLimit
 	}
 
 	memberRole, err := role(ctx, tx, "member")
 	if err != nil {
-		return nil, err
+		return err
 	}
 
 	const insertMember = `
@@ -303,9 +323,9 @@ func (r *ChatRepositoryImpl) AddMember(ctx context.Context, userID, chatID, newU
 	if _, err := tx.Exec(ctx, insertMember, newUserID, chatID, memberRole, chatType); err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			return nil, models.ErrChatMemberExists
+			return models.ErrChatMemberExists
 		}
-		return nil, apperrors.WrapDatabase(err)
+		return apperrors.WrapDatabase(err)
 	}
 
 	const updateCount = `
@@ -315,17 +335,10 @@ func (r *ChatRepositoryImpl) AddMember(ctx context.Context, userID, chatID, newU
 		where id = $1
 	`
 	if _, err := tx.Exec(ctx, updateCount, chatID); err != nil {
-		return nil, apperrors.WrapDatabase(err)
+		return apperrors.WrapDatabase(err)
 	}
 
-	if err := tx.Commit(ctx); err != nil {
-		return nil, apperrors.WrapDatabase(err)
-	}
-
-	return &models.ChatMember{
-		UserID: newUserID,
-		Role:   "member",
-	}, nil
+	return nil
 }
 
 func (r *ChatRepositoryImpl) UpdateMemberRole(ctx context.Context, userID, chatID, targetID uuid.UUID, newRole string) (*models.ChatMember, error) {

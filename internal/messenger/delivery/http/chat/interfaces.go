@@ -18,10 +18,12 @@ type ChatUsecase interface {
 	CreateDialog(ctx context.Context, userID, peerID uuid.UUID) (*models.ChatDetail, models.DialogStatus, error)
 	HideDialog(ctx context.Context, userID, chatID uuid.UUID) error
 
-	CreateChannel(ctx context.Context, userID uuid.UUID, name string, description *string) (*models.ChatDetail, error)
+	CreateChannel(ctx context.Context, userID uuid.UUID, name string, description *string, public bool) (*models.ChatDetail, error)
+	PreviewChannel(ctx context.Context, userID, chatID uuid.UUID) (*models.ChatDetail, error)
+	SubscribeChannel(ctx context.Context, userID, chatID uuid.UUID) (*models.ChatDetail, error)
 	AdvanceChannelRead(ctx context.Context, userID, chatID, messageID uuid.UUID) (bool, error)
 	CreateGroup(ctx context.Context, userID uuid.UUID, name string, description *string, members []uuid.UUID) (*models.ChatDetail, error)
-	UpdateGroup(ctx context.Context, userID, chatID uuid.UUID, name, description *string, setDescription bool) (*models.ChatDetail, error)
+	UpdateGroup(ctx context.Context, userID, chatID uuid.UUID, name, description *string, setDescription bool, public *bool) (*models.ChatDetail, error)
 	UploadGroupAvatar(ctx context.Context, userID, chatID uuid.UUID, upload *models.FileUpload) (*models.ChatDetail, error)
 	GetListMembers(ctx context.Context, userID, chatID uuid.UUID) ([]models.ChatMember, error)
 	AddMember(ctx context.Context, userID, chatID, newUserID uuid.UUID) (*models.ChatMember, error)

@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/httperrors"
@@ -12,6 +13,7 @@ import (
 )
 
 type CreateChannelRequest struct {
+	IsPublic    bool    `json:"is_public"`
 	Name        string  `json:"name"`
 	Description *string `json:"description,omitempty"`
 }
@@ -33,7 +35,7 @@ func (r *AdvanceChannelReadRequest) IsValid() []httperrors.ErrorDetail {
 }
 
 // HandleCreateChannel godoc
-// @Summary      Создать приватный канал
+// @Summary      Создать канал
 // @Tags         chats
 // @Accept       json
 // @Produce      json
@@ -50,7 +52,7 @@ func (d *ChatDeliveryHttpImpl) HandleCreateChannel(w http.ResponseWriter, r *htt
 		return httperrors.NewUnauthorized("Authorization required")
 	}
 
-	detail, err := d.chatUsecase.CreateChannel(r.Context(), userID, req.Name, req.Description)
+	detail, err := d.chatUsecase.CreateChannel(r.Context(), userID, req.Name, req.Description, req.IsPublic)
 	if err != nil {
 		d.log.ErrorContext(r.Context(), "Create channel failed", logger.Error(err))
 		return mapChatError(err)
@@ -102,4 +104,45 @@ func (d *ChatDeliveryHttpImpl) HandleAdvanceChannelRead(w http.ResponseWriter, r
 	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil
+}
+
+// @Summary Просмотреть публичный канал
+// @Tags chats
+// @Security SessionCookie
+// @Param id path string true "ID канала" format(uuid)
+// @Success 200 {object} ChatDetailResponse
+// @Failure 404 {object} httperrors.ErrorResponse
+// @Router /chats/{id}/preview [get]
+func (d *ChatDeliveryHttpImpl) HandlePreviewChannel(w http.ResponseWriter, r *http.Request) {
+	d.publicChannelResponse(w, r, d.chatUsecase.PreviewChannel)
+}
+
+// @Summary Подписаться на публичный канал
+// @Tags chats
+// @Security SessionCookie
+// @Param id path string true "ID канала" format(uuid)
+// @Success 200 {object} ChatDetailResponse
+// @Failure 404 {object} httperrors.ErrorResponse
+// @Router /chats/{id}/subscribe [post]
+func (d *ChatDeliveryHttpImpl) HandleSubscribeChannel(w http.ResponseWriter, r *http.Request) {
+	d.publicChannelResponse(w, r, d.chatUsecase.SubscribeChannel)
+}
+
+func (d *ChatDeliveryHttpImpl) publicChannelResponse(w http.ResponseWriter, r *http.Request, action func(context.Context, uuid.UUID, uuid.UUID) (*models.ChatDetail, error)) {
+	user, ok := middleware.UserIDFromContext(r.Context())
+	if !ok {
+		httperrors.WriteError(w, httperrors.NewUnauthorized("Authorization required"))
+		return
+	}
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil || id == uuid.Nil {
+		httperrors.WriteError(w, httperrors.NewBadRequest("Invalid id", nil))
+		return
+	}
+	detail, err := action(r.Context(), user, id)
+	if err != nil {
+		httperrors.WriteError(w, mapChatError(err))
+		return
+	}
+	httpjson.WriteJSON(w, http.StatusOK, ChatDetailToResponse(detail))
 }

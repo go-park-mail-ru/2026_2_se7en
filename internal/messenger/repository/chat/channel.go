@@ -2,14 +2,16 @@ package chat
 
 import (
 	"context"
+	"errors"
 
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/apperrors"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/models"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
-func (r *ChatRepositoryImpl) CreateChannel(ctx context.Context, userID uuid.UUID, name string, description *string) (*models.ChatDetail, error) {
-	return r.createCommunity(ctx, userID, name, description, nil, models.ChatTypeChannel)
+func (r *ChatRepositoryImpl) CreateChannel(ctx context.Context, userID uuid.UUID, name string, description *string, public bool) (*models.ChatDetail, error) {
+	return r.createCommunity(ctx, userID, name, description, nil, models.ChatTypeChannel, public)
 }
 
 func (r *ChatRepositoryImpl) AdvanceChannelRead(ctx context.Context, userID, chatID, messageID uuid.UUID) (bool, error) {
@@ -53,4 +55,38 @@ func (r *ChatRepositoryImpl) AdvanceChannelRead(ctx context.Context, userID, cha
 		return false, apperrors.WrapDatabase(err)
 	}
 	return changed, nil
+}
+
+const sqlPublicChannel = sqlChatDetail + ` and c.type = 'channel' and c.is_public`
+
+func (r *ChatRepositoryImpl) PreviewChannel(ctx context.Context, userID, chatID uuid.UUID) (*models.ChatDetail, error) {
+	return scanDetail(r.pool.QueryRow(ctx, sqlPublicChannel, userID, chatID))
+}
+
+func (r *ChatRepositoryImpl) SubscribeChannel(ctx context.Context, userID, chatID uuid.UUID) (*models.ChatDetail, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return nil, apperrors.WrapDatabase(err)
+	}
+	defer tx.Rollback(ctx)
+	var id uuid.UUID
+	err = tx.QueryRow(ctx, `select id from chat where id=$1 and type='channel' and is_public and deleted_at is null for update`, chatID).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, models.ErrChatNotFound
+	}
+	if err != nil {
+		return nil, apperrors.WrapDatabase(err)
+	}
+	err = insertCommunityMember(ctx, tx, chatID, userID, models.ChatTypeChannel)
+	if err != nil && !errors.Is(err, models.ErrChatMemberExists) {
+		return nil, err
+	}
+	detail, err := scanDetail(tx.QueryRow(ctx, sqlFindForUser, userID, chatID))
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, apperrors.WrapDatabase(err)
+	}
+	return detail, nil
 }

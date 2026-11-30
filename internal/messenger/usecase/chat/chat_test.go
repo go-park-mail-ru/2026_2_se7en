@@ -55,7 +55,11 @@ func (m *mockChatRepo) GetActiveMemberIDs(context.Context, uuid.UUID) ([]uuid.UU
 	return m.activeIDs, m.err
 }
 
-func (m *mockChatRepo) GetListUserChats(ctx context.Context, userID uuid.UUID, limit int, chatType string, cursorTime *time.Time, cursorID uuid.UUID) ([]*models.ChatListItem, error) {
+func (m *mockChatRepo) GetDialogPeerIDs(context.Context, uuid.UUID) ([]uuid.UUID, error) {
+	return nil, m.err
+}
+
+func (m *mockChatRepo) GetListUserChats(ctx context.Context, userID uuid.UUID, limit int, chatType string, cursorTime *time.Time, cursorID uuid.UUID, _ string, _ []uuid.UUID) ([]*models.ChatListItem, error) {
 	m.called = true
 	m.userID = userID
 	m.limit = limit
@@ -135,6 +139,14 @@ func (m *mockChatRepo) RemoveMember(ctx context.Context, userID, chatID, targetI
 func (m *mockChatRepo) MessageExists(ctx context.Context, chatID, messageID uuid.UUID) (bool, error) {
 	m.called = true
 	return m.messageExists, m.err
+}
+
+func (m *mockChatRepo) SearchMessages(context.Context, uuid.UUID, *uuid.UUID, *uuid.UUID, int, string) ([]models.Message, error) {
+	return m.messages, m.err
+}
+
+func (m *mockChatRepo) GetForwardMessages(context.Context, uuid.UUID, uuid.UUID, int, *uuid.UUID) ([]models.Message, error) {
+	return m.messages, m.err
 }
 
 func (m *mockChatRepo) GetListMessages(ctx context.Context, userID, chatID uuid.UUID, limit int, before *uuid.UUID) ([]models.Message, error) {
@@ -353,7 +365,7 @@ func TestChatUsecase_GetListUserChats_Success(t *testing.T) {
 
 	uc := newTestChatUsecase(mockRepo)
 
-	items, err := uc.GetListUserChats(context.Background(), userID, 10, "dialog", nil, uuid.Nil)
+	items, err := uc.GetListUserChats(context.Background(), userID, 10, "dialog", nil, uuid.Nil, "")
 
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
@@ -432,7 +444,7 @@ func TestChatUsecase_GetListUserChats_NilToEmptySlice(t *testing.T) {
 	mockRepo := &mockChatRepo{items: nil}
 	uc := newTestChatUsecase(mockRepo)
 
-	items, err := uc.GetListUserChats(context.Background(), uuid.New(), 10, "", nil, uuid.Nil)
+	items, err := uc.GetListUserChats(context.Background(), uuid.New(), 10, "", nil, uuid.Nil, "")
 
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
@@ -450,7 +462,7 @@ func TestChatUsecase_GetListUserChats_Error(t *testing.T) {
 	mockRepo := &mockChatRepo{err: dbErr}
 	uc := newTestChatUsecase(mockRepo)
 
-	items, err := uc.GetListUserChats(context.Background(), uuid.New(), 10, "", nil, uuid.Nil)
+	items, err := uc.GetListUserChats(context.Background(), uuid.New(), 10, "", nil, uuid.Nil, "")
 
 	if err == nil || err.Error() != "database connection failed" {
 		t.Errorf("expected db error, got %v", err)

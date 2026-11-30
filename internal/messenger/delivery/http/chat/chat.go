@@ -109,7 +109,11 @@ func (d *ChatDeliveryHttpImpl) HandleGetListUserChats(w http.ResponseWriter, r *
 		return
 	}
 
-	items, err := d.chatUsecase.GetListUserChats(r.Context(), userID, limit+1, chatType, cursorTime, cursorID)
+	search, ok := parseSearch(w, q.Get("q"))
+	if !ok {
+		return
+	}
+	items, err := d.chatUsecase.GetListUserChats(r.Context(), userID, limit+1, chatType, cursorTime, cursorID, search)
 	if err != nil {
 		d.log.ErrorContext(r.Context(), "HandleGetListUserChats failed", logger.Error(err))
 

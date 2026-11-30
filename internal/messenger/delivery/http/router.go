@@ -21,6 +21,7 @@ func RegisterRoutes(mux *http.ServeMux, deps RouterDependencies) {
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		httpjson.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
+	mux.Handle("GET /messages/search", deps.AuthMiddleware(http.HandlerFunc(deps.Chat.HandleSearchMessages)))
 	mux.Handle("GET /chats", deps.AuthMiddleware(http.HandlerFunc(deps.Chat.HandleGetListUserChats)))
 	mux.Handle("GET /chats/{id}", deps.AuthMiddleware(http.HandlerFunc(deps.Chat.HandleGetChatDetail)))
 	mux.Handle("POST /chats/dialogs", deps.AuthMiddleware(httpjson.NewJSONDecoder(deps.Chat.HandleCreateDialog, deps.Logger)))

@@ -80,7 +80,7 @@ func (r *ChatRepositoryImpl) CreateChat(ctx context.Context, userID, peerID uuid
 				members_count
 			)
 			values (
-				null,
+				'',
 				'dialog',
 				2
 			)

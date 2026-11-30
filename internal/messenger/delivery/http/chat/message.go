@@ -2,6 +2,8 @@ package chat
 
 import (
 	"net/http"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/httperrors"
 	httpjson "github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/json"
@@ -27,23 +29,39 @@ import (
 // @Failure      500 {object} httperrors.ErrorResponse
 // @Router       /chats/{id}/messages [get]
 func (d *ChatDeliveryHttpImpl) HandleGetListMessages(w http.ResponseWriter, r *http.Request) {
+	d.handleMessagePage(w, r, false)
+}
+
+func (d *ChatDeliveryHttpImpl) HandleSearchMessages(w http.ResponseWriter, r *http.Request) {
+	d.handleMessagePage(w, r, true)
+}
+
+func (d *ChatDeliveryHttpImpl) handleMessagePage(w http.ResponseWriter, r *http.Request, global bool) {
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {
 		httperrors.WriteError(w, httperrors.NewUnauthorized("Authorization required"))
 		return
 	}
 
-	chatID, err := uuid.Parse(r.PathValue("id"))
-	if err != nil || chatID == uuid.Nil {
-		if err != nil {
-			d.log.ErrorContext(r.Context(), "HandleGetListMessages failed", logger.Error(err))
+	var chatID *uuid.UUID
+	if !global {
+		id, err := uuid.Parse(r.PathValue("id"))
+		if err != nil || id == uuid.Nil {
+			httperrors.WriteError(w, httperrors.NewBadRequest("Invalid id", []httperrors.ErrorDetail{{Field: "id", Reason: "id must be a valid UUID"}}))
+			return
 		}
-
-		httperrors.WriteError(w, httperrors.NewBadRequest("Invalid id", []httperrors.ErrorDetail{{Field: "id", Reason: "id must be a valid UUID"}}))
-		return
+		chatID = &id
 	}
 
 	q := r.URL.Query()
+	search, ok := parseSearch(w, q.Get("q"))
+	if !ok {
+		return
+	}
+	if global && search == "" {
+		httperrors.WriteError(w, httperrors.NewBadRequest("Search query is required", nil))
+		return
+	}
 	limit := 20
 	if _, present := q["limit"]; present {
 		parsed, err := parseQueryInt(q, "limit")
@@ -75,15 +93,65 @@ func (d *ChatDeliveryHttpImpl) HandleGetListMessages(w http.ResponseWriter, r *h
 		before = &beforeID
 	}
 
-	result, err := d.chatUsecase.GetListMessages(r.Context(), userID, chatID, limit, before)
+	afterID, err := parseQueryUUID(q, "after")
 	if err != nil {
-		d.log.ErrorContext(r.Context(), "HandleGetListMessages failed", logger.Error(err))
+		httperrors.WriteError(w, httperrors.NewBadRequest("Invalid after format", nil))
+		return
+	}
+	unread := q.Get("from_unread")
+	if unread != "" && unread != "true" && unread != "false" {
+		httperrors.WriteError(w, httperrors.NewBadRequest("Invalid from_unread format", nil))
+		return
+	}
+	fromUnread := unread == "true"
+	forward := afterID != uuid.Nil || fromUnread
+	if forward && (chatID == nil || search != "" || before != nil || (fromUnread && afterID != uuid.Nil)) {
+		httperrors.WriteError(w, httperrors.NewBadRequest("Incompatible message pagination parameters", nil))
+		return
+	}
 
+	var items []models.Message
+	switch {
+	case forward:
+		var after *uuid.UUID
+		if afterID != uuid.Nil {
+			after = &afterID
+		}
+		items, err = d.chatUsecase.GetForwardMessages(r.Context(), userID, *chatID, limit+1, after)
+		if err == nil && fromUnread && len(items) == 0 {
+			fromUnread = false
+			items, err = d.chatUsecase.GetListMessages(r.Context(), userID, *chatID, limit, nil)
+		}
+	case search != "":
+		items, err = d.chatUsecase.SearchMessages(r.Context(), userID, chatID, before, limit, search)
+	default:
+		items, err = d.chatUsecase.GetListMessages(r.Context(), userID, *chatID, limit, before)
+	}
+	if err != nil {
+		d.log.ErrorContext(r.Context(), "Get message page failed", logger.Error(err))
 		httperrors.WriteError(w, mapChatError(err))
 		return
 	}
 
-	httpjson.WriteJSON(w, http.StatusOK, MessagesToResponse(result))
+	hasMore := len(items) > limit
+	if hasMore {
+		items = items[:limit]
+	}
+	response := MessagesToResponse(items)
+	response.HasMore = hasMore
+	if fromUnread && len(items) > 0 {
+		response.FirstUnreadID = &items[0].ID
+	}
+	httpjson.WriteJSON(w, http.StatusOK, response)
+}
+
+func parseSearch(w http.ResponseWriter, value string) (string, bool) {
+	value = strings.TrimSpace(value)
+	if utf8.RuneCountInString(value) > 200 || strings.ContainsRune(value, 0) {
+		httperrors.WriteError(w, httperrors.NewBadRequest("Invalid search query", nil))
+		return "", false
+	}
+	return value, true
 }
 
 // HandleCreateMessage godoc

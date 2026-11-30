@@ -102,7 +102,7 @@ func TestPrivateChannelPostgres(t *testing.T) {
 	}
 	assertUnread := func(user uuid.UUID, want int) {
 		t.Helper()
-		items, err := repo.GetListUserChats(ctx, user, 20, "channel", nil, uuid.Nil)
+		items, err := repo.GetListUserChats(ctx, user, 20, "channel", nil, uuid.Nil, "", nil)
 		if err != nil || len(items) != 1 || items[0].UnreadCount != want {
 			t.Fatalf("unread for %s: expected %d, got %+v, %v", user, want, items, err)
 		}

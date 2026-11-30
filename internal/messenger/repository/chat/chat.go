@@ -85,7 +85,7 @@ func (r *ChatRepositoryImpl) GetActiveMemberIDs(ctx context.Context, chatID uuid
 	return ids, nil
 }
 
-const sqlPeerIDJoin = `
+const sqlPeerIDSubquery = `
 	left join lateral (
 		select peer_member.user_id
 		from user_in_chat peer_member
@@ -96,8 +96,28 @@ const sqlPeerIDJoin = `
 			(peer_member.deleted_at is null) desc,
 			peer_member.created_at desc
 		limit 1
-	) peer on true
+	) peer
 `
+
+const sqlPeerIDJoin = sqlPeerIDSubquery + ` on true
+`
+
+func (r *ChatRepositoryImpl) GetDialogPeerIDs(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error) {
+	const query = `
+		select distinct peer.user_id
+		from chat c
+		join user_in_chat member on member.chat_id = c.id
+			and member.user_id = $1 and member.deleted_at is null
+		` + sqlPeerIDJoin + `
+		where c.type = 'dialog' and c.deleted_at is null and peer.user_id is not null
+	`
+	rows, err := r.pool.Query(ctx, query, userID)
+	if err != nil {
+		r.log.ErrorContext(ctx, "GetDialogPeerIDs failed", logger.Error(err))
+		return nil, apperrors.WrapDatabase(err)
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+}
 
 const sqlListUserChats = `
 	with visible_chats as (
@@ -161,6 +181,8 @@ const sqlListUserChats = `
 				$3::text = ''
 				or c.type::text = $3::text
 			)
+			and ($6 = '' or strpos(lower(coalesce(c.name, '')), lower($6)) > 0
+				or peer.user_id = any($7::uuid[]))
 	)
 	select
 		id,
@@ -221,8 +243,10 @@ func (r *ChatRepositoryImpl) GetListUserChats(
 	chatType string,
 	cursorTime *time.Time,
 	cursorID uuid.UUID,
+	search string,
+	peerMatches []uuid.UUID,
 ) ([]*models.ChatListItem, error) {
-	rows, err := r.pool.Query(ctx, sqlListUserChats, userID, limit, chatType, cursorTime, cursorID)
+	rows, err := r.pool.Query(ctx, sqlListUserChats, userID, limit, chatType, cursorTime, cursorID, search, peerMatches)
 	if err != nil {
 		r.log.ErrorContext(ctx, "GetListUserChats failed", logger.Error(err))
 		return nil, apperrors.WrapDatabase(err)

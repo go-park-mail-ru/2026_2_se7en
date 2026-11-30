@@ -5,7 +5,7 @@ ARG SERVICE
 WORKDIR /src
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends protobuf-compiler make \
+    && apt-get install -y --no-install-recommends protobuf-compiler libprotobuf-dev make \
     && rm -rf /var/lib/apt/lists/*
 
 COPY go.mod go.sum ./

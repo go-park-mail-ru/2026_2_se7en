@@ -96,6 +96,8 @@ type ChatMembership struct {
 }
 
 type Message struct {
+	ChatName     string
+	ChatPeerID   *uuid.UUID
 	ID           uuid.UUID
 	UserID       uuid.UUID
 	ChatID       uuid.UUID

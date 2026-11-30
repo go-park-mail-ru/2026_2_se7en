@@ -626,7 +626,7 @@ func (m *mockChatUsecase) GetActiveMemberIDs(context.Context, uuid.UUID) ([]uuid
 	return m.activeMemberIDs, m.err
 }
 
-func (m *mockChatUsecase) GetListUserChats(_ context.Context, _ uuid.UUID, limit int, chatType string, _ *time.Time, _ uuid.UUID) ([]*models.ChatListItem, error) {
+func (m *mockChatUsecase) GetListUserChats(_ context.Context, _ uuid.UUID, limit int, chatType string, _ *time.Time, _ uuid.UUID, _ string) ([]*models.ChatListItem, error) {
 	m.called = true
 	m.limit = limit
 	m.chatType = chatType
@@ -701,6 +701,14 @@ func (m *mockChatUsecase) RemoveMember(_ context.Context, userID, chatID, target
 	m.chatID = chatID
 	m.targetID = targetID
 	return m.err
+}
+
+func (m *mockChatUsecase) SearchMessages(context.Context, uuid.UUID, *uuid.UUID, *uuid.UUID, int, string) ([]models.Message, error) {
+	return m.messages, m.err
+}
+
+func (m *mockChatUsecase) GetForwardMessages(context.Context, uuid.UUID, uuid.UUID, int, *uuid.UUID) ([]models.Message, error) {
+	return m.messages, m.err
 }
 
 func (m *mockChatUsecase) GetListMessages(context.Context, uuid.UUID, uuid.UUID, int, *uuid.UUID) ([]models.Message, error) {

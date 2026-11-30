@@ -18,7 +18,7 @@ func (r *ChatRepositoryImpl) MessageExists(ctx context.Context, chatID, messageI
 	const query = `
 		select exists (
 			select 1 from message
-			where id = $1 and chat_id = $2 and deleted_at is null
+			where id = $1 and chat_id = $2
 		)
 	`
 	var exists bool
@@ -27,88 +27,80 @@ func (r *ChatRepositoryImpl) MessageExists(ctx context.Context, chatID, messageI
 }
 
 func (r *ChatRepositoryImpl) GetListMessages(ctx context.Context, userID, chatID uuid.UUID, limit int, before *uuid.UUID) ([]models.Message, error) {
+	return r.listMessages(ctx, userID, &chatID, limit, before, nil, "", false)
+}
+
+func (r *ChatRepositoryImpl) SearchMessages(ctx context.Context, userID uuid.UUID, chatID, before *uuid.UUID, limit int, query string) ([]models.Message, error) {
+	return r.listMessages(ctx, userID, chatID, limit, before, nil, query, false)
+}
+
+func (r *ChatRepositoryImpl) GetForwardMessages(ctx context.Context, userID, chatID uuid.UUID, limit int, after *uuid.UUID) ([]models.Message, error) {
+	if after != nil {
+		return r.listMessages(ctx, userID, &chatID, limit, nil, after, "", false)
+	}
+	return r.listMessages(ctx, userID, &chatID, limit, nil, nil, "", true)
+}
+
+func (r *ChatRepositoryImpl) listMessages(ctx context.Context, userID uuid.UUID, chatID *uuid.UUID, limit int, before, after *uuid.UUID, search string, fromUnread bool) ([]models.Message, error) {
 	r.log.DebugContext(ctx, "database operation", logger.KeyOperation, "GetListMessages", slog.Any(logger.KeyTargetID, userID), slog.Any(logger.KeyChatID, chatID))
 
-	const queryWithoutBefore = `
+	const query = `
+		with visible_chats as (
+			select c.id, c.type, c.name, member.channel_read_at, member.channel_read_id
+			from user_in_chat member
+			join chat c on c.id = member.chat_id and c.deleted_at is null
+			where member.user_id = $1 and member.deleted_at is null
+				and ($2::uuid is null or c.id = $2)
+		), boundary as (
+			select m.created_at, m.id
+			from message m
+			join visible_chats c on c.id = m.chat_id
+			where m.id = coalesce($4::uuid, $5::uuid)
+		), first_unread as (
+			select m.created_at, m.id
+			from message m
+			join visible_chats c on c.id = m.chat_id
+			where $7 and m.user_id <> $1 and m.deleted_at is null
+				and not exists (
+					select 1 from message_hidden_for_user hidden
+					where hidden.message_id = m.id and hidden.user_id = $1
+				)
+				and case when c.type = 'channel' then
+					(c.channel_read_at is null or (m.created_at, m.id) > (c.channel_read_at, c.channel_read_id))
+					else not m.is_read end
+			order by m.created_at, m.id
+			limit 1
+		)
 		select m.id, m.user_id, m.chat_id, m.sticker_id,
-			case when m.deleted_at is not null or exists (
-				select 1 from message_hidden_for_user hidden
-				where hidden.message_id = m.id and hidden.user_id = $3
-			) then null else m.content end,
+			case when m.deleted_at is null and hidden.message_id is null then m.content end,
 			m.is_edited, case when c.type = 'channel' then
-				coalesce((m.created_at, m.id) <= (member.channel_read_at, member.channel_read_id), false)
-				else m.is_read end, m.type, m.created_at, m.updated_at, m.deleted_at,
-			(m.deleted_at is not null or exists (
-				select 1 from message_hidden_for_user hidden
-				where hidden.message_id = m.id and hidden.user_id = $3
-			)) as is_deleted,
-			(m.deleted_at is null and exists (
-				select 1 from message_hidden_for_user hidden
-				where hidden.message_id = m.id and hidden.user_id = $3
-			)) as deleted_for_me,
+				coalesce((m.created_at, m.id) <= (c.channel_read_at, c.channel_read_id), false)
+				else m.is_read end,
+			m.type, m.created_at, m.updated_at, m.deleted_at,
+			(m.deleted_at is not null or hidden.message_id is not null),
+			(m.deleted_at is null and hidden.message_id is not null),
 			coalesce(reply.id::text, ''), coalesce(reply.user_id::text, ''),
-			case when reply.deleted_at is not null or exists (
-				select 1 from message_hidden_for_user hidden
-				where hidden.message_id = reply.id and hidden.user_id = $3
-			) then null else reply.content end,
-			(reply.deleted_at is not null or exists (
-				select 1 from message_hidden_for_user hidden
-				where hidden.message_id = reply.id and hidden.user_id = $3
-			)) as reply_is_deleted
+			case when reply.deleted_at is null and hidden_reply.message_id is null then reply.content end,
+			(reply.deleted_at is not null or hidden_reply.message_id is not null),
+			case when $2::uuid is null then c.name else '' end,
+			peer.user_id
 		from message m
-		join chat c on c.id = m.chat_id and c.deleted_at is null
-		join user_in_chat member on member.chat_id = m.chat_id
-			and member.user_id = $3 and member.deleted_at is null
+		join visible_chats c on c.id = m.chat_id
+		left join message_hidden_for_user hidden on hidden.message_id = m.id and hidden.user_id = $1
 		left join message reply on reply.id = m.reply_to_message_id and reply.chat_id = m.chat_id
-		where m.chat_id = $1
-		order by m.created_at desc, m.id desc
-		limit $2
+		left join message_hidden_for_user hidden_reply on hidden_reply.message_id = reply.id and hidden_reply.user_id = $1
+		` + sqlPeerIDSubquery + ` on $2::uuid is null
+		where ($3 = '' or (m.deleted_at is null and hidden.message_id is null
+			and strpos(lower(m.content), lower($3)) > 0))
+			and ($4::uuid is null or (m.created_at, m.id) < (select created_at, id from boundary))
+			and ($5::uuid is null or (m.created_at, m.id) > (select created_at, id from boundary))
+			and (not $7 or (m.created_at, m.id) >= (select created_at, id from first_unread))
+		order by case when $5::uuid is not null or $7 then m.created_at end,
+			case when $5::uuid is not null or $7 then m.id end,
+			m.created_at desc, m.id desc
+		limit $6
 	`
-	const queryWithBefore = `
-		select m.id, m.user_id, m.chat_id, m.sticker_id,
-			case when m.deleted_at is not null or exists (
-				select 1 from message_hidden_for_user hidden
-				where hidden.message_id = m.id and hidden.user_id = $4
-			) then null else m.content end,
-			m.is_edited, case when c.type = 'channel' then
-				coalesce((m.created_at, m.id) <= (member.channel_read_at, member.channel_read_id), false)
-				else m.is_read end, m.type, m.created_at, m.updated_at, m.deleted_at,
-			(m.deleted_at is not null or exists (
-				select 1 from message_hidden_for_user hidden
-				where hidden.message_id = m.id and hidden.user_id = $4
-			)) as is_deleted,
-			(m.deleted_at is null and exists (
-				select 1 from message_hidden_for_user hidden
-				where hidden.message_id = m.id and hidden.user_id = $4
-			)) as deleted_for_me,
-			coalesce(reply.id::text, ''), coalesce(reply.user_id::text, ''),
-			case when reply.deleted_at is not null or exists (
-				select 1 from message_hidden_for_user hidden
-				where hidden.message_id = reply.id and hidden.user_id = $4
-			) then null else reply.content end,
-			(reply.deleted_at is not null or exists (
-				select 1 from message_hidden_for_user hidden
-				where hidden.message_id = reply.id and hidden.user_id = $4
-			)) as reply_is_deleted
-		from message m
-		join chat c on c.id = m.chat_id and c.deleted_at is null
-		join user_in_chat member on member.chat_id = m.chat_id
-			and member.user_id = $4 and member.deleted_at is null
-		left join message reply on reply.id = m.reply_to_message_id and reply.chat_id = m.chat_id
-		where m.chat_id = $1
-			and (m.created_at, m.id) < (
-				select created_at, id from message where id = $3
-			)
-		order by m.created_at desc, m.id desc
-		limit $2
-	`
-	var rows pgx.Rows
-	var err error
-	if before == nil {
-		rows, err = r.pool.Query(ctx, queryWithoutBefore, chatID, limit, userID)
-	} else {
-		rows, err = r.pool.Query(ctx, queryWithBefore, chatID, limit, *before, userID)
-	}
+	rows, err := r.pool.Query(ctx, query, userID, chatID, search, before, after, limit, fromUnread)
 
 	if err != nil {
 		r.log.ErrorContext(ctx, "GetListMessages failed", logger.Error(err))
@@ -122,12 +114,14 @@ func (r *ChatRepositoryImpl) GetListMessages(ctx context.Context, userID, chatID
 		var db MessageDB
 		var replyID, replyUserID string
 		var replyContent *string
+		var chatName string
+		var peerID *uuid.UUID
 		var replyIsDeleted bool
 		err = rows.Scan(
 			&db.ID, &db.UserID, &db.ChatID, &db.StickerID,
 			&db.Content, &db.IsEdited, &db.IsRead, &db.Type, &db.CreatedAt, &db.UpdatedAt,
 			&db.DeletedAt, &db.IsDeleted, &db.DeletedForMe,
-			&replyID, &replyUserID, &replyContent, &replyIsDeleted,
+			&replyID, &replyUserID, &replyContent, &replyIsDeleted, &chatName, &peerID,
 		)
 		if err != nil {
 			r.log.ErrorContext(ctx, "GetListMessages failed", logger.Error(err))
@@ -136,6 +130,8 @@ func (r *ChatRepositoryImpl) GetListMessages(ctx context.Context, userID, chatID
 		}
 
 		message := MessageDBToModel(&db)
+		message.ChatName = chatName
+		message.ChatPeerID = peerID
 		if replyID != "" && replyUserID != "" {
 			parsedReplyID, parseErr := uuid.Parse(replyID)
 			if parseErr != nil {

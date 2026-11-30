@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
@@ -66,7 +67,12 @@ func (uc *ChatUsecaseImpl) SearchMessages(ctx context.Context, userID uuid.UUID,
 
 func (uc *ChatUsecaseImpl) checkMessagePage(ctx context.Context, userID, chatID uuid.UUID, cursor *uuid.UUID) error {
 	if _, err := uc.repo.GetChat(ctx, userID, chatID); err != nil {
-		return err
+		if !errors.Is(err, models.ErrChatNotFound) {
+			return err
+		}
+		if _, previewErr := uc.repo.PreviewChannel(ctx, userID, chatID); previewErr != nil {
+			return err
+		}
 	}
 	if cursor == nil {
 		return nil

@@ -112,6 +112,13 @@ type Message struct {
 	UpdatedAt    time.Time
 	IsDeleted    bool
 	DeletedForMe bool
+	ViewsCount   int
+}
+
+type MessageViewsCount struct {
+	MessageID  uuid.UUID
+	ViewsCount int
+	Changed    bool
 }
 
 type MessageReplyPreview struct {

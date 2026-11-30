@@ -47,10 +47,11 @@ func (r *ChatRepositoryImpl) listMessages(ctx context.Context, userID uuid.UUID,
 	const query = `
 		with visible_chats as (
 			select c.id, c.type, c.name, member.channel_read_at, member.channel_read_id
-			from user_in_chat member
-			join chat c on c.id = member.chat_id and c.deleted_at is null
-			where member.user_id = $1 and member.deleted_at is null
+			from chat c
+			left join user_in_chat member on member.chat_id = c.id and member.user_id = $1 and member.deleted_at is null
+			where c.deleted_at is null
 				and ($2::uuid is null or c.id = $2)
+				and (member.id is not null or ($2::uuid is not null and c.type = 'channel' and c.is_public))
 		), boundary as (
 			select m.created_at, m.id
 			from message m
@@ -83,7 +84,8 @@ func (r *ChatRepositoryImpl) listMessages(ctx context.Context, userID uuid.UUID,
 			case when reply.deleted_at is null and hidden_reply.message_id is null then reply.content end,
 			(reply.deleted_at is not null or hidden_reply.message_id is not null),
 			case when $2::uuid is null then c.name else '' end,
-			peer.user_id
+			peer.user_id,
+			(select count(*)::int from message_view v where v.message_id = m.id)
 		from message m
 		join visible_chats c on c.id = m.chat_id
 		left join message_hidden_for_user hidden on hidden.message_id = m.id and hidden.user_id = $1
@@ -121,7 +123,7 @@ func (r *ChatRepositoryImpl) listMessages(ctx context.Context, userID uuid.UUID,
 			&db.ID, &db.UserID, &db.ChatID, &db.StickerID,
 			&db.Content, &db.IsEdited, &db.IsRead, &db.Type, &db.CreatedAt, &db.UpdatedAt,
 			&db.DeletedAt, &db.IsDeleted, &db.DeletedForMe,
-			&replyID, &replyUserID, &replyContent, &replyIsDeleted, &chatName, &peerID,
+			&replyID, &replyUserID, &replyContent, &replyIsDeleted, &chatName, &peerID, &db.ViewsCount,
 		)
 		if err != nil {
 			r.log.ErrorContext(ctx, "GetListMessages failed", logger.Error(err))

@@ -68,9 +68,9 @@ func TestChatRepository_CreateMessageReturnsReplyPreview(t *testing.T) {
 	content, replyContent := "reply message", "original message"
 
 	pool.ExpectBegin()
-	pool.ExpectQuery("select c.id").
+	pool.ExpectQuery("select c.type, role.type").
 		WithArgs(pgxmock.AnyArg(), pgxmock.AnyArg()).
-		WillReturnRows(pgxmock.NewRows([]string{"id"}).AddRow(chatID))
+		WillReturnRows(pgxmock.NewRows([]string{"type", "role"}).AddRow("dialog", "member"))
 	pool.ExpectQuery("select reply.id").
 		WithArgs(pgxmock.AnyArg(), pgxmock.AnyArg(), pgxmock.AnyArg()).
 		WillReturnRows(pgxmock.NewRows([]string{
@@ -78,6 +78,7 @@ func TestChatRepository_CreateMessageReturnsReplyPreview(t *testing.T) {
 		}).AddRow(replyID, authorID, &replyContent, false))
 	pool.ExpectQuery("insert into message").
 		WithArgs(
+			pgxmock.AnyArg(),
 			pgxmock.AnyArg(),
 			pgxmock.AnyArg(),
 			pgxmock.AnyArg(),

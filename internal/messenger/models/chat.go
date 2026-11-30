@@ -6,6 +6,22 @@ import (
 	"github.com/google/uuid"
 )
 
+type ChatType string
+
+const (
+	ChatTypeDialog  ChatType = "dialog"
+	ChatTypeGroup   ChatType = "group"
+	ChatTypeChannel ChatType = "channel"
+)
+
+type ChatRole string
+
+const (
+	ChatRoleCreator ChatRole = "creator"
+	ChatRoleAdmin   ChatRole = "admin"
+	ChatRoleMember  ChatRole = "member"
+)
+
 const (
 	MessageDeleteScopeMe       = "me"
 	MessageDeleteScopeEveryone = "everyone"

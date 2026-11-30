@@ -121,7 +121,14 @@ const sqlListUserChats = `
 				from message unread
 				where unread.chat_id = c.id
 					and unread.deleted_at is null
-					and unread.is_read = false
+					and case when c.type = 'channel' then
+						(member.channel_read_at is null or
+							(unread.created_at, unread.id) > (member.channel_read_at, member.channel_read_id))
+						and not exists (
+							select 1 from message_hidden_for_user hidden
+							where hidden.user_id = $1 and hidden.message_id = unread.id
+						)
+					else not unread.is_read end
 					and unread.user_id <> $1
 			) as unread_count,
 			greatest(
@@ -322,7 +329,7 @@ func role(ctx context.Context, tx pgx.Tx, kind string) (uuid.UUID, error) {
 	return id, apperrors.WrapDatabase(err)
 }
 
-func activeRole(ctx context.Context, tx pgx.Tx, userID, chatID uuid.UUID) (string, string, error) {
+func activeRole(ctx context.Context, tx pgx.Tx, userID, chatID uuid.UUID) (models.ChatType, models.ChatRole, error) {
 	const query = `
 		select c.type, role.type
 		from chat c
@@ -334,11 +341,11 @@ func activeRole(ctx context.Context, tx pgx.Tx, userID, chatID uuid.UUID) (strin
 			and member.user_id = $1
 			and c.deleted_at is null
 			and member.deleted_at is null
-		for update of c
+		for update of c, member
 	`
 
-	var chatType string
-	var roleType string
+	var chatType models.ChatType
+	var roleType models.ChatRole
 	err := tx.QueryRow(ctx, query, userID, chatID).Scan(&chatType, &roleType)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", "", models.ErrChatNotFound
@@ -364,9 +371,9 @@ func (r *ChatRepositoryImpl) DeleteChat(ctx context.Context, userID, chatID uuid
 	}
 
 	switch chatType {
-	case "dialog":
-	case "group":
-		if roleType != "creator" {
+	case models.ChatTypeDialog:
+	case models.ChatTypeGroup, models.ChatTypeChannel:
+		if roleType != models.ChatRoleCreator {
 			return models.ErrChatPermissionDenied
 		}
 	default:

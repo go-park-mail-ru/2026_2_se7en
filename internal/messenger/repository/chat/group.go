@@ -13,6 +13,10 @@ import (
 )
 
 func (r *ChatRepositoryImpl) CreateGroup(ctx context.Context, userID uuid.UUID, name string, description *string, members []uuid.UUID) (*models.ChatDetail, error) {
+	return r.createCommunity(ctx, userID, name, description, members, models.ChatTypeGroup)
+}
+
+func (r *ChatRepositoryImpl) createCommunity(ctx context.Context, userID uuid.UUID, name string, description *string, members []uuid.UUID, chatType models.ChatType) (*models.ChatDetail, error) {
 	if len(members)+1 > 100 {
 		return nil, models.ErrChatMemberLimit
 	}
@@ -23,19 +27,19 @@ func (r *ChatRepositoryImpl) CreateGroup(ctx context.Context, userID uuid.UUID, 
 	}
 	defer tx.Rollback(ctx)
 
-	const insertGroup = `
+	const insertChat = `
 		insert into chat (
 			name,
 			description,
 			type,
 			members_count
 		)
-		values ($1, $2, 'group', $3)
+		values ($1, $2, $3, $4)
 		returning id
 	`
 
 	var chatID uuid.UUID
-	err = tx.QueryRow(ctx, insertGroup, name, description, len(members)+1).Scan(&chatID)
+	err = tx.QueryRow(ctx, insertChat, name, description, chatType, len(members)+1).Scan(&chatID)
 	if err != nil {
 		r.log.ErrorContext(ctx, "CreateGroup failed", logger.Error(err))
 		return nil, apperrors.WrapDatabase(err)
@@ -99,10 +103,10 @@ func (r *ChatRepositoryImpl) UpdateGroup(ctx context.Context, userID, chatID uui
 	if err != nil {
 		return nil, err
 	}
-	if chatType != "group" {
+	if chatType != models.ChatTypeGroup && chatType != models.ChatTypeChannel {
 		return nil, models.ErrChatNotFound
 	}
-	if roleType != "creator" && roleType != "admin" {
+	if roleType != models.ChatRoleCreator && roleType != models.ChatRoleAdmin {
 		return nil, models.ErrChatPermissionDenied
 	}
 
@@ -142,10 +146,10 @@ func (r *ChatRepositoryImpl) UpdateGroupAvatar(ctx context.Context, userID, chat
 	if err != nil {
 		return nil, nil, err
 	}
-	if chatType != "group" {
+	if chatType != models.ChatTypeGroup && chatType != models.ChatTypeChannel {
 		return nil, nil, models.ErrInvalidChatOperation
 	}
-	if roleType != "creator" && roleType != "admin" {
+	if roleType != models.ChatRoleCreator && roleType != models.ChatRoleAdmin {
 		return nil, nil, models.ErrChatPermissionDenied
 	}
 
@@ -235,10 +239,10 @@ func (r *ChatRepositoryImpl) AddMember(ctx context.Context, userID, chatID, newU
 	if err != nil {
 		return nil, err
 	}
-	if chatType != "group" {
+	if chatType != models.ChatTypeGroup && chatType != models.ChatTypeChannel {
 		return nil, models.ErrInvalidChatOperation
 	}
-	if roleType != "creator" && roleType != "admin" {
+	if roleType != models.ChatRoleCreator && roleType != models.ChatRoleAdmin {
 		return nil, models.ErrChatPermissionDenied
 	}
 
@@ -282,11 +286,21 @@ func (r *ChatRepositoryImpl) AddMember(ctx context.Context, userID, chatID, newU
 		insert into user_in_chat (
 			user_id,
 			chat_id,
-			role_id
+			role_id,
+			channel_read_at,
+			channel_read_id
 		)
-		values ($1, $2, $3)
+		select $1, $2, $3, latest.created_at, latest.id
+		from (select 1) seed
+		left join lateral (
+			select created_at, id
+			from message
+			where chat_id = $2 and $4 = 'channel'
+			order by created_at desc, id desc
+			limit 1
+		) latest on true
 	`
-	if _, err := tx.Exec(ctx, insertMember, newUserID, chatID, memberRole); err != nil {
+	if _, err := tx.Exec(ctx, insertMember, newUserID, chatID, memberRole, chatType); err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 			return nil, models.ErrChatMemberExists
@@ -329,10 +343,10 @@ func (r *ChatRepositoryImpl) UpdateMemberRole(ctx context.Context, userID, chatI
 	if err != nil {
 		return nil, err
 	}
-	if chatType != "group" {
+	if chatType != models.ChatTypeGroup && chatType != models.ChatTypeChannel {
 		return nil, models.ErrInvalidChatOperation
 	}
-	if actorRole != "creator" || targetID == userID {
+	if actorRole != models.ChatRoleCreator || targetID == userID {
 		return nil, models.ErrChatPermissionDenied
 	}
 
@@ -393,7 +407,7 @@ func (r *ChatRepositoryImpl) RemoveMember(ctx context.Context, userID, chatID, t
 	if err != nil {
 		return err
 	}
-	if chatType != "group" {
+	if chatType != models.ChatTypeGroup && chatType != models.ChatTypeChannel {
 		return models.ErrInvalidChatOperation
 	}
 
@@ -418,7 +432,7 @@ func (r *ChatRepositoryImpl) RemoveMember(ctx context.Context, userID, chatID, t
 	if targetRole == "creator" {
 		return models.ErrChatPermissionDenied
 	}
-	if targetID != userID && actorRole != "creator" && (actorRole != "admin" || targetRole == "admin") {
+	if targetID != userID && actorRole != models.ChatRoleCreator && (actorRole != models.ChatRoleAdmin || targetRole == "admin") {
 		return models.ErrChatPermissionDenied
 	}
 

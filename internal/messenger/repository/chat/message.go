@@ -35,7 +35,9 @@ func (r *ChatRepositoryImpl) GetListMessages(ctx context.Context, userID, chatID
 				select 1 from message_hidden_for_user hidden
 				where hidden.message_id = m.id and hidden.user_id = $3
 			) then null else m.content end,
-			m.is_edited, m.is_read, m.type, m.created_at, m.updated_at, m.deleted_at,
+			m.is_edited, case when c.type = 'channel' then
+				coalesce((m.created_at, m.id) <= (member.channel_read_at, member.channel_read_id), false)
+				else m.is_read end, m.type, m.created_at, m.updated_at, m.deleted_at,
 			(m.deleted_at is not null or exists (
 				select 1 from message_hidden_for_user hidden
 				where hidden.message_id = m.id and hidden.user_id = $3
@@ -54,14 +56,11 @@ func (r *ChatRepositoryImpl) GetListMessages(ctx context.Context, userID, chatID
 				where hidden.message_id = reply.id and hidden.user_id = $3
 			)) as reply_is_deleted
 		from message m
+		join chat c on c.id = m.chat_id and c.deleted_at is null
+		join user_in_chat member on member.chat_id = m.chat_id
+			and member.user_id = $3 and member.deleted_at is null
 		left join message reply on reply.id = m.reply_to_message_id and reply.chat_id = m.chat_id
 		where m.chat_id = $1
-			and exists (
-				select 1 from user_in_chat member
-				join chat c on c.id = member.chat_id and c.deleted_at is null
-				where member.chat_id = $1 and member.user_id = $3
-					and member.deleted_at is null
-			)
 		order by m.created_at desc, m.id desc
 		limit $2
 	`
@@ -71,7 +70,9 @@ func (r *ChatRepositoryImpl) GetListMessages(ctx context.Context, userID, chatID
 				select 1 from message_hidden_for_user hidden
 				where hidden.message_id = m.id and hidden.user_id = $4
 			) then null else m.content end,
-			m.is_edited, m.is_read, m.type, m.created_at, m.updated_at, m.deleted_at,
+			m.is_edited, case when c.type = 'channel' then
+				coalesce((m.created_at, m.id) <= (member.channel_read_at, member.channel_read_id), false)
+				else m.is_read end, m.type, m.created_at, m.updated_at, m.deleted_at,
 			(m.deleted_at is not null or exists (
 				select 1 from message_hidden_for_user hidden
 				where hidden.message_id = m.id and hidden.user_id = $4
@@ -90,14 +91,11 @@ func (r *ChatRepositoryImpl) GetListMessages(ctx context.Context, userID, chatID
 				where hidden.message_id = reply.id and hidden.user_id = $4
 			)) as reply_is_deleted
 		from message m
+		join chat c on c.id = m.chat_id and c.deleted_at is null
+		join user_in_chat member on member.chat_id = m.chat_id
+			and member.user_id = $4 and member.deleted_at is null
 		left join message reply on reply.id = m.reply_to_message_id and reply.chat_id = m.chat_id
 		where m.chat_id = $1
-			and exists (
-				select 1 from user_in_chat member
-				join chat c on c.id = member.chat_id and c.deleted_at is null
-				where member.chat_id = $1 and member.user_id = $4
-					and member.deleted_at is null
-			)
 			and (m.created_at, m.id) < (
 				select created_at, id from message where id = $3
 			)
@@ -177,18 +175,20 @@ func (r *ChatRepositoryImpl) CreateMessage(ctx context.Context, userID, chatID u
 	}
 
 	defer tx.Rollback(ctx)
-	var activeChatID uuid.UUID
+	var chatType models.ChatType
+	var actorRole models.ChatRole
 	const findMemberChat = `
-		select c.id
+		select c.type, role.type
 		from user_in_chat uc
 		join chat c on uc.chat_id = c.id
+		join chat_role role on role.id = uc.role_id
 		where uc.user_id = $1
 			and c.id = $2
 			and c.deleted_at is null
 			and uc.deleted_at is null
-		for share of c
+		for share of c, uc
 	`
-	err = tx.QueryRow(ctx, findMemberChat, userID, chatID).Scan(&activeChatID)
+	err = tx.QueryRow(ctx, findMemberChat, userID, chatID).Scan(&chatType, &actorRole)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, models.ErrChatNotFound
 	}
@@ -197,6 +197,15 @@ func (r *ChatRepositoryImpl) CreateMessage(ctx context.Context, userID, chatID u
 		r.log.ErrorContext(ctx, "CreateMessage failed", logger.Error(err))
 
 		return nil, apperrors.WrapDatabase(err)
+	}
+
+	if chatType == models.ChatTypeChannel {
+		if actorRole != models.ChatRoleCreator && actorRole != models.ChatRoleAdmin {
+			return nil, models.ErrChatPermissionDenied
+		}
+		if replyToMessageID != nil {
+			return nil, models.ErrInvalidChatOperation
+		}
 	}
 
 	var replyPreview *models.MessageReplyPreview
@@ -237,12 +246,13 @@ func (r *ChatRepositoryImpl) CreateMessage(ctx context.Context, userID, chatID u
 	var msgDB MessageDB
 	var insertedReplyToID string
 	const insertMessage = `
-		insert into message (user_id, chat_id, reply_to_message_id, sticker_id, content, type)
-		values ($1, $2, $3, $4, $5, $6)
+		insert into message (user_id, chat_id, reply_to_message_id, sticker_id, content, type, created_at, updated_at)
+		select $1, $2, $3, $4, $5, $6, stamp.ts, stamp.ts
+		from (select case when $7 = 'channel' then clock_timestamp() else now() end as ts) stamp
 		returning id, user_id, chat_id, coalesce(reply_to_message_id::text, ''), sticker_id,
 			content, is_edited, is_read, type, created_at, updated_at
 	`
-	err = tx.QueryRow(ctx, insertMessage, userID, chatID, replyToMessageID, stickerID, content, messageType).Scan(&msgDB.ID, &msgDB.UserID, &msgDB.ChatID, &insertedReplyToID, &msgDB.StickerID, &msgDB.Content, &msgDB.IsEdited, &msgDB.IsRead, &msgDB.Type, &msgDB.CreatedAt, &msgDB.UpdatedAt)
+	err = tx.QueryRow(ctx, insertMessage, userID, chatID, replyToMessageID, stickerID, content, messageType, chatType).Scan(&msgDB.ID, &msgDB.UserID, &msgDB.ChatID, &insertedReplyToID, &msgDB.StickerID, &msgDB.Content, &msgDB.IsEdited, &msgDB.IsRead, &msgDB.Type, &msgDB.CreatedAt, &msgDB.UpdatedAt)
 	if err != nil {
 		r.log.ErrorContext(ctx, "CreateMessage failed", logger.Error(err))
 
@@ -291,7 +301,7 @@ func (r *ChatRepositoryImpl) MarkMessageRead(ctx context.Context, userID, chatID
 			and exists (
 				select 1
 				from user_in_chat member
-				join chat c on c.id = member.chat_id and c.deleted_at is null
+				join chat c on c.id = member.chat_id and c.deleted_at is null and c.type <> 'channel'
 				where member.user_id = $1
 					and member.chat_id = $2
 					and member.deleted_at is null

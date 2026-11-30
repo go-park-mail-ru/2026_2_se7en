@@ -82,6 +82,14 @@ func (m *mockChatRepo) HideDialog(ctx context.Context, userID, chatID uuid.UUID)
 	return m.err
 }
 
+func (m *mockChatRepo) CreateChannel(context.Context, uuid.UUID, string, *string) (*models.ChatDetail, error) {
+	return nil, nil
+}
+
+func (m *mockChatRepo) AdvanceChannelRead(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) (bool, error) {
+	return false, nil
+}
+
 func (m *mockChatRepo) CreateGroup(ctx context.Context, userID uuid.UUID, name string, description *string, members []uuid.UUID) (*models.ChatDetail, error) {
 	m.called = true
 	return m.detail, m.err

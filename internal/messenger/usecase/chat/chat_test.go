@@ -329,13 +329,26 @@ func TestChatUsecase_ValidGroupAndMessagesReachRepository(t *testing.T) {
 }
 
 func TestChatUsecase_AddMemberReturnsCreatedMember(t *testing.T) {
-	userID, chatID, newUserID := uuid.New(), uuid.New(), uuid.New()
-	want := &models.ChatMember{UserID: newUserID, Role: "member"}
-	repo := &mockChatRepo{member: want, detail: &models.ChatDetail{Chat: &models.Chat{Type: "group"}, Role: "admin"}}
+	for _, tc := range []struct {
+		chatType string
+		role     string
+	}{
+		{chatType: "group", role: "admin"},
+		{chatType: "channel", role: "creator"},
+	} {
+		t.Run(tc.chatType, func(t *testing.T) {
+			userID, chatID, newUserID := uuid.New(), uuid.New(), uuid.New()
+			want := &models.ChatMember{UserID: newUserID, Role: "member"}
+			repo := &mockChatRepo{member: want, detail: &models.ChatDetail{
+				Chat: &models.Chat{Type: tc.chatType},
+				Role: tc.role,
+			}}
 
-	got, err := newTestChatUsecase(repo).AddMember(context.Background(), userID, chatID, newUserID)
-	if err != nil || got != want || !repo.called {
-		t.Fatalf("member = %+v, err = %v, repository called = %v", got, err, repo.called)
+			got, err := newTestChatUsecase(repo).AddMember(context.Background(), userID, chatID, newUserID)
+			if err != nil || got != want || !repo.called {
+				t.Fatalf("member = %+v, err = %v, repository called = %v", got, err, repo.called)
+			}
+		})
 	}
 }
 

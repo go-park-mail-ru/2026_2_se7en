@@ -52,6 +52,9 @@ type ChatResponse struct {
 }
 
 type ChatDetailResponse struct {
-	Chat *ChatResponse `json:"chat"`
-	Role string        `json:"role"`
+	IsPublic     *bool         `json:"is_public,omitempty"`
+	IsSubscribed *bool         `json:"is_subscribed,omitempty"`
+	Link         string        `json:"link,omitempty"`
+	Chat         *ChatResponse `json:"chat"`
+	Role         string        `json:"role"`
 }

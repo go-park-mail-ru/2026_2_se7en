@@ -57,6 +57,7 @@ type ChatListItem struct {
 }
 
 type ChatDetail struct {
+	IsPublic bool
 	Chat     *Chat
 	PeerID   *uuid.UUID
 	IconURL  *string

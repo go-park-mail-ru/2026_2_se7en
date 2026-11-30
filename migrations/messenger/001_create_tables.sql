@@ -13,6 +13,7 @@ create table if not exists chat (
     name text,
     description text,
     type text not null,
+    is_public boolean not null default false,
     members_count integer not null default 0,
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),

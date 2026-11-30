@@ -42,7 +42,7 @@ func (r *CreateGroupRequest) IsValid() []httperrors.ErrorDetail {
 }
 
 func (r *UpdateGroupRequest) IsValid() []httperrors.ErrorDetail {
-	if r.Name == nil && !r.SetDescription {
+	if r.Name == nil && !r.SetDescription && r.IsPublic == nil {
 		return []httperrors.ErrorDetail{{Field: "name", Reason: "At least one field must be updated"}}
 	}
 

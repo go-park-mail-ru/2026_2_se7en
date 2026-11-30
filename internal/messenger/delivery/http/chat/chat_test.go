@@ -648,7 +648,7 @@ func (m *mockChatUsecase) HideDialog(context.Context, uuid.UUID, uuid.UUID) erro
 	return m.err
 }
 
-func (m *mockChatUsecase) CreateChannel(_ context.Context, userID uuid.UUID, name string, _ *string) (*models.ChatDetail, error) {
+func (m *mockChatUsecase) CreateChannel(_ context.Context, userID uuid.UUID, name string, _ *string, _ bool) (*models.ChatDetail, error) {
 	m.userID, m.messageContent, m.called = userID, name, true
 	return m.detail, m.err
 }
@@ -663,7 +663,7 @@ func (m *mockChatUsecase) CreateGroup(context.Context, uuid.UUID, string, *strin
 	return m.detail, m.err
 }
 
-func (m *mockChatUsecase) UpdateGroup(context.Context, uuid.UUID, uuid.UUID, *string, *string, bool) (*models.ChatDetail, error) {
+func (m *mockChatUsecase) UpdateGroup(context.Context, uuid.UUID, uuid.UUID, *string, *string, bool, *bool) (*models.ChatDetail, error) {
 	m.called = true
 	return m.detail, m.err
 }
@@ -1063,4 +1063,12 @@ func TestChatDelivery_HandleGetListUserChats_DatabaseErrors(t *testing.T) {
 			}
 		})
 	}
+}
+
+func (m *mockChatUsecase) PreviewChannel(ctx context.Context, userID, chatID uuid.UUID) (*models.ChatDetail, error) {
+	return m.detail, m.err
+}
+
+func (m *mockChatUsecase) SubscribeChannel(ctx context.Context, userID, chatID uuid.UUID) (*models.ChatDetail, error) {
+	return m.detail, m.err
 }

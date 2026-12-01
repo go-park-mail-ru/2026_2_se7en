@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -23,6 +24,7 @@ import (
 )
 
 type mockChatUsecase struct {
+	recordViews      func(context.Context, uuid.UUID, uuid.UUID, []uuid.UUID) ([]models.MessageViewsCount, error)
 	items            []*models.ChatListItem
 	detail           *models.ChatDetail
 	dialogStatus     models.DialogStatus
@@ -43,6 +45,10 @@ type mockChatUsecase struct {
 	targetID         uuid.UUID
 	limit            int
 	chatType         string
+}
+
+func (m *mockChatUsecase) RecordMessageViews(ctx context.Context, userID, chatID uuid.UUID, ids []uuid.UUID) ([]models.MessageViewsCount, error) {
+	return m.recordViews(ctx, userID, chatID, ids)
 }
 
 type mockBroadcaster struct {
@@ -450,6 +456,52 @@ func TestChatDelivery_GetListMessagesIncludesReadState(t *testing.T) {
 	}
 	if len(response.Items) != 1 || response.Items[0].ID != messageID || !response.Items[0].IsRead {
 		t.Fatalf("unexpected messages: %+v", response.Items)
+	}
+}
+
+func TestChatDelivery_RecordMessageViewsBroadcastsChangedCounts(t *testing.T) {
+	userID, chatID, newView, oldView := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	ids := []uuid.UUID{newView, oldView}
+	broadcaster := &mockBroadcaster{}
+	usecase := &mockChatUsecase{
+		recordViews: func(_ context.Context, user, chat uuid.UUID, messages []uuid.UUID) ([]models.MessageViewsCount, error) {
+			if user != userID || chat != chatID || !slices.Equal(messages, ids) {
+				t.Fatalf("record called with %v, %v, %v", user, chat, messages)
+			}
+			return []models.MessageViewsCount{
+				{MessageID: newView, ViewsCount: 3, Changed: true},
+				{MessageID: oldView, ViewsCount: 5},
+			}, nil
+		},
+	}
+	handler := newTestChatDeliveryHttpImpl(usecase, broadcaster)
+	request := httptest.NewRequest(http.MethodPost, "/chats/"+chatID.String()+"/views", nil)
+	request.SetPathValue("id", chatID.String())
+	request = request.WithContext(middleware.NewAuthContext(request.Context(), userID))
+	recorder := httptest.NewRecorder()
+	if err := handler.HandleRecordMessageViews(recorder, request, &RecordMessageViewsRequest{MessageIDs: ids}); err != nil {
+		t.Fatal(err)
+	}
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusOK)
+	}
+	var response RecordMessageViewsResponse
+	if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	want := []MessageViewCountResponse{
+		{MessageID: newView, ViewsCount: 3},
+		{MessageID: oldView, ViewsCount: 5},
+	}
+	if !slices.Equal(response.Items, want) {
+		t.Fatalf("response = %+v, want %+v", response.Items, want)
+	}
+	if len(broadcaster.events) != 1 || broadcaster.chatID != chatID || broadcaster.event.Type != models.EventMessageViewsUpdated {
+		t.Fatalf("unexpected broadcasts for %v: %+v", broadcaster.chatID, broadcaster.events)
+	}
+	payload, ok := broadcaster.event.Payload.(map[string]any)
+	if !ok || payload["message_id"] != newView || payload["views_count"] != 3 {
+		t.Fatalf("unexpected event payload %+v", broadcaster.event.Payload)
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 )
 
 type mockChatRepo struct {
+	recordViews        func(context.Context, uuid.UUID, uuid.UUID, []uuid.UUID) ([]models.MessageViewsCount, error)
 	items              []*models.ChatListItem
 	activeIDs          []uuid.UUID
 	detail             *models.ChatDetail
@@ -34,6 +36,7 @@ type mockChatRepo struct {
 	updateAvatarCalled bool
 	authorErr          error
 	detailErr          error
+	previewErr         error
 	err                error
 	called             bool
 	listCalled         bool
@@ -43,6 +46,10 @@ type mockChatRepo struct {
 	chatType           string
 	readChatID         uuid.UUID
 	readMessageID      uuid.UUID
+}
+
+func (m *mockChatRepo) RecordMessageViews(ctx context.Context, userID, chatID uuid.UUID, ids []uuid.UUID) ([]models.MessageViewsCount, error) {
+	return m.recordViews(ctx, userID, chatID, ids)
 }
 
 func (m *mockChatRepo) IsMember(ctx context.Context, userID, chatID uuid.UUID) (*models.ChatMembership, error) {
@@ -278,13 +285,57 @@ func TestChatUsecase_GetListMessagesChecksMembershipAndCursor(t *testing.T) {
 		repo    *mockChatRepo
 		wantErr error
 	}{
-		{name: "not a member", repo: &mockChatRepo{detailErr: models.ErrChatNotFound}, wantErr: models.ErrChatNotFound},
+		{name: "neither member nor public channel", repo: &mockChatRepo{detailErr: models.ErrChatNotFound, previewErr: models.ErrChatNotFound}, wantErr: models.ErrChatNotFound},
+		{name: "public channel with missing cursor", repo: &mockChatRepo{detailErr: models.ErrChatNotFound}, wantErr: models.ErrMessageNotFound},
 		{name: "cursor not in chat", repo: &mockChatRepo{}, wantErr: models.ErrMessageNotFound},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := newTestChatUsecase(tc.repo).GetListMessages(context.Background(), userID, chatID, 20, &cursor)
 			if !errors.Is(err, tc.wantErr) || tc.repo.listCalled {
 				t.Fatalf("err = %v, want %v, list called = %t", err, tc.wantErr, tc.repo.listCalled)
+			}
+		})
+	}
+}
+
+func TestChatUsecase_RecordMessageViewsRespectsChannelAccess(t *testing.T) {
+	userID, chatID, messageID := uuid.New(), uuid.New(), uuid.New()
+	ids := []uuid.UUID{messageID}
+	databaseFailure := errors.New("database unavailable")
+	for _, tc := range []struct {
+		name       string
+		detailErr  error
+		previewErr error
+		input      []uuid.UUID
+		wantErr    error
+		wantRecord bool
+	}{
+		{name: "member", input: ids, wantRecord: true},
+		{name: "public preview", detailErr: models.ErrChatNotFound, input: ids, wantRecord: true},
+		{name: "private channel", detailErr: models.ErrChatNotFound, previewErr: models.ErrChatNotFound, input: ids, wantErr: models.ErrChatNotFound},
+		{name: "lookup failure", detailErr: databaseFailure, input: ids, wantErr: databaseFailure},
+		{name: "empty request", detailErr: databaseFailure},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &mockChatRepo{detailErr: tc.detailErr, previewErr: tc.previewErr}
+			recorded := false
+			want := []models.MessageViewsCount{{MessageID: messageID, ViewsCount: 2, Changed: true}}
+			repo.recordViews = func(_ context.Context, user, chat uuid.UUID, messages []uuid.UUID) ([]models.MessageViewsCount, error) {
+				recorded = true
+				if user != userID || chat != chatID || !slices.Equal(messages, ids) {
+					t.Fatalf("record called with %v, %v, %v", user, chat, messages)
+				}
+				return want, nil
+			}
+			result, err := newTestChatUsecase(repo).RecordMessageViews(t.Context(), userID, chatID, tc.input)
+			if !errors.Is(err, tc.wantErr) || recorded != tc.wantRecord {
+				t.Fatalf("recorded = %t, error = %v, want %t and %v", recorded, err, tc.wantRecord, tc.wantErr)
+			}
+			if tc.wantRecord && !slices.Equal(result, want) {
+				t.Fatalf("result = %+v, want %+v", result, want)
+			}
+			if !tc.wantRecord && len(result) != 0 {
+				t.Fatalf("unexpected result %+v", result)
 			}
 		})
 	}
@@ -620,7 +671,7 @@ func TestChatUsecase_UploadGroupAvatar(t *testing.T) {
 }
 
 func (m *mockChatRepo) PreviewChannel(ctx context.Context, userID, chatID uuid.UUID) (*models.ChatDetail, error) {
-	return nil, nil
+	return m.detail, m.previewErr
 }
 
 func (m *mockChatRepo) SubscribeChannel(ctx context.Context, userID, chatID uuid.UUID) (*models.ChatDetail, error) {

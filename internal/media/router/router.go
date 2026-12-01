@@ -6,6 +6,7 @@ import (
 
 	grpcmiddleware "github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/grpc/middleware"
 	httpmiddleware "github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/middleware"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/metrics"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/postgres"
 	grpcfile "github.com/go-park-mail-ru/2026_2_se7en/internal/media/delivery/grpc/file"
 	mediahttp "github.com/go-park-mail-ru/2026_2_se7en/internal/media/delivery/http"
@@ -18,15 +19,24 @@ import (
 )
 
 func New(db *postgres.DB, uploadDir string, log *slog.Logger) (http.Handler, *grpc.Server) {
+	metrics := metrics.New("media")
+
 	fileRepository := filerepo.NewFileRepository(db.Pool(), log)
 	storageRepository := localfilerepo.NewLocalFileRepository(uploadDir, log)
 	fileUsecase := fileusecase.NewFileUsecase(fileRepository, storageRepository, log)
 	avatarUsecase := avatarusecase.NewAvatarUsecase(fileUsecase, log)
 
-	grpcServer := grpc.NewServer(grpc.MaxRecvMsgSize(6*1024*1024), grpc.UnaryInterceptor(grpcmiddleware.RequestIDUnaryServerInterceptor))
+	grpcServer := grpc.NewServer(
+		grpc.MaxRecvMsgSize(6*1024*1024),
+		grpc.ChainUnaryInterceptor(
+			grpcmiddleware.RequestIDUnaryServerInterceptor,
+			metrics.UnaryServerInterceptor(),
+		),
+	)
 	mediav1.RegisterFileServiceServer(grpcServer, grpcfile.NewFileDeliveryGrpcImpl(avatarUsecase, fileUsecase, log))
 	mux := http.NewServeMux()
 	mediahttp.RegisterRoutes(mux, uploadDir)
-	handler := httpmiddleware.RequestIDMiddleware(httpmiddleware.AccessLogMiddleware(mux, log))
+	mux.Handle("/metrics", metrics.Handler())
+	handler := httpmiddleware.RequestIDMiddleware(httpmiddleware.AccessLogMiddleware(metrics.HTTPMiddleware(mux), log))
 	return handler, grpcServer
 }

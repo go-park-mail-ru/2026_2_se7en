@@ -104,8 +104,45 @@ services:
       - messenger
       - media
 
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    ports:
+      - "9091:9090"
+    volumes:
+      - ./deploy/monitoring/prometheus:/etc/config:ro
+    command: --config.file=/etc/config/prometheus.yml
+    depends_on:
+      - auth
+      - messenger
+      - media
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    ports:
+      - "9093:9093"
+    volumes:
+      - ./deploy/monitoring/alertmanager:/etc/config:ro
+    command: --config.file=/etc/config/alertmanager.yml
+    depends_on:
+      - prometheus
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    ports:
+      - "3001:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+    volumes:
+      - ./deploy/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+
 volumes:
   auth-db-data:
   messenger-db-data:
   media-db-data:
   media-uploads:
+  grafana-data:

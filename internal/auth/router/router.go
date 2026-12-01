@@ -27,6 +27,7 @@ import (
 	usersusecase "github.com/go-park-mail-ru/2026_2_se7en/internal/auth/usecase/users"
 	grpcmiddleware "github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/grpc/middleware"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/csrf"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/metrics"
 	httpmiddleware "github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/middleware"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/postgres"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/tx"
@@ -35,6 +36,8 @@ import (
 )
 
 func New(db *postgres.DB, mediaConnection, messengerConnection *grpc.ClientConn, origins []string, csrfTokens *csrf.HashToken, log *slog.Logger) (http.Handler, *grpc.Server) {
+	metrics := metrics.New("auth")
+
 	profileRepository := profilerepo.NewProfileRepository(db.Pool(), log)
 	sessionRepository := sessionrepo.NewSessionRepository(db.Pool(), log)
 	contactRepository := contactrepo.NewContactRepository(db.Pool(), log)
@@ -68,8 +71,15 @@ func New(db *postgres.DB, mediaConnection, messengerConnection *grpc.ClientConn,
 	rootMux := http.NewServeMux()
 	rootMux.Handle("/api/v1/", http.StripPrefix("/api/v1", apiMux))
 	rootMux.Handle("/", apiMux)
-	handler := httpmiddleware.RequestIDMiddleware(httpmiddleware.AccessLogMiddleware(csrfProtection.CheckOrigin(rootMux), log))
-	grpcServer := grpc.NewServer(grpc.UnaryInterceptor(grpcmiddleware.RequestIDUnaryServerInterceptor))
+	rootMux.Handle("/metrics", metrics.Handler())
+	handler := httpmiddleware.RequestIDMiddleware(httpmiddleware.AccessLogMiddleware(
+		metrics.HTTPMiddleware(csrfProtection.CheckOrigin(rootMux)), log))
+	grpcServer := grpc.NewServer(
+		grpc.ChainUnaryInterceptor(
+			grpcmiddleware.RequestIDUnaryServerInterceptor,
+			metrics.UnaryServerInterceptor(),
+		),
+	)
 	authv1.RegisterSessionServiceServer(grpcServer, sessiongrpc.NewSessionServer(sessionUC, log))
 	authv1.RegisterUserServiceServer(grpcServer, usersgrpc.NewUsersDeliveryGrpcImpl(profileUC, log))
 	return handler, grpcServer

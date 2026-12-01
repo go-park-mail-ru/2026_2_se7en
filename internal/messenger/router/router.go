@@ -7,6 +7,7 @@ import (
 	grpcmiddleware "github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/grpc/middleware"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/csrf"
 	httpmiddleware "github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/middleware"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/metrics"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/postgres"
 	fileclient "github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/client/file"
 	sessionclient "github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/client/session"
@@ -23,6 +24,8 @@ import (
 )
 
 func New(db *postgres.DB, authConnection, mediaConnection *grpc.ClientConn, origins []string, csrfTokens *csrf.HashToken, log *slog.Logger) (http.Handler, *grpc.Server, *ws.Hub) {
+	metrics := metrics.New("messenger")
+
 	chatUC := chatusecase.NewChatUsecase(
 		chatrepo.NewChatRepository(db.Pool(), log),
 		userclient.NewUserClient(authConnection, log),
@@ -45,8 +48,15 @@ func New(db *postgres.DB, authConnection, mediaConnection *grpc.ClientConn, orig
 	rootMux := http.NewServeMux()
 	rootMux.Handle("/api/v1/", http.StripPrefix("/api/v1", apiMux))
 	rootMux.Handle("/", apiMux)
-	handler := httpmiddleware.RequestIDMiddleware(httpmiddleware.AccessLogMiddleware(csrfProtection.CheckOrigin(rootMux), log))
-	grpcServer := grpc.NewServer(grpc.UnaryInterceptor(grpcmiddleware.RequestIDUnaryServerInterceptor))
+	rootMux.Handle("/metrics", metrics.Handler())
+	handler := httpmiddleware.RequestIDMiddleware(httpmiddleware.AccessLogMiddleware(
+		metrics.HTTPMiddleware(csrfProtection.CheckOrigin(rootMux)), log))
+	grpcServer := grpc.NewServer(
+		grpc.ChainUnaryInterceptor(
+			grpcmiddleware.RequestIDUnaryServerInterceptor,
+			metrics.UnaryServerInterceptor(),
+		),
+	)
 	messengerv1.RegisterWSServiceServer(grpcServer, grpcws.NewWSDeliveryGrpcImpl(hub, log))
 	return handler, grpcServer, hub
 }

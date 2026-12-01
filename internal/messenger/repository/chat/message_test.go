@@ -35,15 +35,18 @@ func TestChatRepository_GetListMessagesIncludesReplyPreview(t *testing.T) {
 			"id", "user_id", "chat_id", "sticker_id", "content",
 			"is_edited", "is_read", "type", "created_at", "updated_at", "deleted_at",
 			"is_deleted", "deleted_for_me", "reply_id", "reply_user_id",
-			"reply_content", "reply_is_deleted", "chat_name", "peer_id",
+			"reply_content", "reply_is_deleted", "chat_name", "peer_id", "views_count",
 		}).AddRow(
 			messageID, userID, chatID, nil, &content, false, false, "text",
-			now, now, nil, false, false, replyID.String(), authorID.String(), &replyContent, false, "", nil,
+			now, now, nil, false, false, replyID.String(), authorID.String(), &replyContent, false, "", nil, 3,
 		))
 
 	messages, err := repo.GetListMessages(context.Background(), userID, chatID, 20, nil)
 	if err != nil || len(messages) != 1 || messages[0].ReplyTo == nil {
 		t.Fatalf("messages=%+v err=%v cause=%v", messages, err, errors.Unwrap(err))
+	}
+	if messages[0].ViewsCount != 3 {
+		t.Errorf("views count = %d, want 3", messages[0].ViewsCount)
 	}
 	reply := messages[0].ReplyTo
 	if reply.ID != replyID || reply.UserID != authorID || reply.Nickname != "" ||

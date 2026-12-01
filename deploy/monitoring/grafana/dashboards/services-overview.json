@@ -39,7 +39,7 @@
       "type": "timeseries",
       "gridPos": { "h": 4, "w": 8, "x": 0, "y": 4 },
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
-      "targets": [{ "expr": "sum(rate(http_requests_total{status=\"Internal Server Error\"}[1m])) by (service)", "legendFormat": "{{service}}" }],
+      "targets": [{ "expr": "sum(rate(http_requests_total{status=~\"5..\"}[1m])) by (service)", "legendFormat": "{{service}}" }],
       "fieldConfig": { "defaults": { "unit": "reqps", "thresholds": { "steps": [ { "color": "green", "value": null }, { "color": "red", "value": 0.1 } ] } }, "overrides": [] }
     },
     {
@@ -48,7 +48,7 @@
       "type": "timeseries",
       "gridPos": { "h": 6, "w": 12, "x": 0, "y": 8 },
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
-      "targets": [{ "expr": "sum(rate(http_requests_total{status=\"Internal Server Error\"}[5m])) by (service) / sum(rate(http_requests_total[5m])) by (service) * 100", "legendFormat": "{{service}}" }],
+      "targets": [{ "expr": "sum(rate(http_requests_total{status=~\"5..\"}[5m])) by (service) / sum(rate(http_requests_total[5m])) by (service) * 100", "legendFormat": "{{service}}" }],
       "fieldConfig": { "defaults": { "unit": "percent", "max": 100 }, "overrides": [] }
     },
     {
@@ -61,34 +61,97 @@
       "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] }
     },
     {
-      "id": 6,
-      "title": "Латентность p95",
+      "id": 9,
+      "title": "Запросы по методам и маршрутам (rps)",
       "type": "timeseries",
       "gridPos": { "h": 6, "w": 12, "x": 0, "y": 14 },
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
-      "targets": [{ "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le, service))", "legendFormat": "{{service}}" }],
+      "targets": [{ "expr": "topk(10, sum(rate(http_requests_total[5m])) by (service, method, path))", "legendFormat": "{{service}} {{method}} {{path}}" }],
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] }
+    },
+    {
+      "id": 10,
+      "title": "Ошибки 5xx по методам и маршрутам (rps)",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 12, "x": 12, "y": 14 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [{ "expr": "topk(10, sum(rate(http_requests_total{status=~\"5..\"}[5m])) by (service, method, path))", "legendFormat": "{{service}} {{method}} {{path}} ({{status}})" }],
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] }
+    },
+    {
+      "id": 11,
+      "title": "Латентность p99 по методам и маршрутам",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 12, "x": 0, "y": 20 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [{ "expr": "topk(10, histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket[5m])) by (le, service, method, path)))", "legendFormat": "{{service}} {{method}} {{path}}" }],
       "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] }
     },
     {
-      "id": 7,
+      "id": 12,
+      "title": "Запросы по статусам",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 12, "x": 12, "y": 20 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [{ "expr": "sum(rate(http_requests_total[5m])) by (service, status)", "legendFormat": "{{service}} {{status}}" }],
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] }
+    },
+    {
+      "id": 13,
       "title": "Топ медленных ручек (по времени обработки)",
       "type": "table",
-      "gridPos": { "h": 6, "w": 12, "x": 12, "y": 14 },
+      "gridPos": { "h": 6, "w": 24, "x": 0, "y": 26 },
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
-      "targets": [{ "expr": "topk(10, sum(rate(http_request_duration_seconds_sum[5m])) by (service, path))", "instant": true, "format": "table" }],
+      "targets": [{ "expr": "topk(10, sum(rate(http_request_duration_seconds_sum[5m])) by (service, method, path))", "instant": true, "format": "table" }],
       "transformations": [
         { "id": "organize", "options": { "excludeByName": { "Time": true, "instance": true, "job": true } } }
       ],
       "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] }
     },
     {
-      "id": 8,
-      "title": "Запросы по статусам",
+      "id": 14,
+      "title": "CPU хоста, %",
       "type": "timeseries",
-      "gridPos": { "h": 6, "w": 24, "x": 0, "y": 20 },
+      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 32 },
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
-      "targets": [{ "expr": "sum(rate(http_requests_total[5m])) by (service, status)", "legendFormat": "{{service}} {{status}}" }],
-      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] }
+      "targets": [{ "expr": "100 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[5m])) * 100", "legendFormat": "host" }],
+      "fieldConfig": { "defaults": { "unit": "percent", "min": 0, "max": 100, "thresholds": { "steps": [ { "color": "green", "value": null }, { "color": "red", "value": 80 } ] } }, "overrides": [] }
+    },
+    {
+      "id": 15,
+      "title": "Память хоста",
+      "type": "timeseries",
+      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 32 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [{ "expr": "node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes", "legendFormat": "used" }],
+      "fieldConfig": { "defaults": { "unit": "bytes" }, "overrides": [] }
+    },
+    {
+      "id": 16,
+      "title": "Диск хоста, % занято",
+      "type": "timeseries",
+      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 32 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [{ "expr": "100 - (node_filesystem_avail_bytes{mountpoint=\"/\",fstype!~\"tmpfs\"} / node_filesystem_size_bytes{mountpoint=\"/\",fstype!~\"tmpfs\"}) * 100", "legendFormat": "{{mountpoint}}" }],
+      "fieldConfig": { "defaults": { "unit": "percent", "min": 0, "max": 100, "thresholds": { "steps": [ { "color": "green", "value": null }, { "color": "red", "value": 90 } ] } }, "overrides": [] }
+    },
+    {
+      "id": 17,
+      "title": "CPU контейнеров, % от ядра",
+      "type": "timeseries",
+      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 39 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [{ "expr": "label_replace(sum(rate(container_cpu_usage_seconds_total{id!=\"/\"}[5m])) by (id), \"short\", \"$1\", \"id\", \"/docker/(.{8}).*\")", "legendFormat": "{{short}}" }],
+      "fieldConfig": { "defaults": { "unit": "percentunit" }, "overrides": [] }
+    },
+    {
+      "id": 18,
+      "title": "Память контейнеров",
+      "type": "timeseries",
+      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 39 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [{ "expr": "label_replace(sum(container_memory_usage_bytes{id!=\"/\"}) by (id), \"short\", \"$1\", \"id\", \"/docker/(.{8}).*\")", "legendFormat": "{{short}}" }],
+      "fieldConfig": { "defaults": { "unit": "bytes" }, "overrides": [] }
     }
   ],
   "templating": {

@@ -3,6 +3,7 @@ package metrics
 import (
 	"context"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -70,7 +71,7 @@ func (m *Metrics) HTTPMiddleware(next http.Handler) http.Handler {
 		if path == "" {
 			path = r.URL.Path
 		}
-		m.httpRequestsTotal.WithLabelValues(m.service, r.Method, path, http.StatusText(rw.statusCode)).Inc()
+		m.httpRequestsTotal.WithLabelValues(m.service, r.Method, path, strconv.Itoa(rw.statusCode)).Inc()
 		m.httpDuration.WithLabelValues(m.service, r.Method, path).Observe(time.Since(start).Seconds())
 	})
 }

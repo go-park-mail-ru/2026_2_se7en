@@ -343,6 +343,28 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "chat.MessageReplyResponse": {
+                "properties": {
+                    "content": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "is_deleted": {
+                        "type": "boolean"
+                    },
+                    "nickname": {
+                        "type": "string"
+                    },
+                    "user_id": {
+                        "format": "uuid",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "chat.MessageResponse": {
                 "properties": {
                     "chat_id": {
@@ -356,9 +378,15 @@ const docTemplate = `{
                         "format": "date-time",
                         "type": "string"
                     },
+                    "deleted_for_me": {
+                        "type": "boolean"
+                    },
                     "id": {
                         "format": "uuid",
                         "type": "string"
+                    },
+                    "is_deleted": {
+                        "type": "boolean"
                     },
                     "is_edited": {
                         "type": "boolean"
@@ -366,9 +394,8 @@ const docTemplate = `{
                     "is_read": {
                         "type": "boolean"
                     },
-                    "reply_to_message_id": {
-                        "format": "uuid",
-                        "type": "string"
+                    "reply_to": {
+                        "$ref": "#/components/schemas/chat.MessageReplyResponse"
                     },
                     "sticker_id": {
                         "format": "uuid",
@@ -409,6 +436,14 @@ const docTemplate = `{
                             "admin",
                             "member"
                         ],
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "chat.UpdateMessageRequest": {
+                "properties": {
+                    "content": {
                         "type": "string"
                     }
                 },
@@ -2384,6 +2419,206 @@ const docTemplate = `{
                     }
                 ],
                 "summary": "Создать сообщение",
+                "tags": [
+                    "chats"
+                ]
+            }
+        },
+        "/chats/{id}/messages/{message_id}": {
+            "delete": {
+                "description": "Удаляет сообщение только у текущего пользователя либо у всех участников",
+                "parameters": [
+                    {
+                        "description": "ID чата",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "ID сообщения",
+                        "in": "path",
+                        "name": "message_id",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Область удаления",
+                        "in": "query",
+                        "name": "scope",
+                        "required": true,
+                        "schema": {
+                            "enum": [
+                                "me",
+                                "everyone"
+                            ],
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/chat.MessageResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httperrors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httperrors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httperrors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httperrors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not Found"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Удалить сообщение",
+                "tags": [
+                    "chats"
+                ]
+            },
+            "patch": {
+                "description": "Изменяет текст сообщения, доступного только его автору",
+                "parameters": [
+                    {
+                        "description": "ID чата",
+                        "in": "path",
+                        "name": "id",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "ID сообщения",
+                        "in": "path",
+                        "name": "message_id",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/chat.UpdateMessageRequest",
+                                "summary": "request",
+                                "description": "Новый текст сообщения"
+                            }
+                        }
+                    },
+                    "description": "Новый текст сообщения",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/chat.MessageResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httperrors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httperrors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httperrors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httperrors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not Found"
+                    }
+                },
+                "security": [
+                    {
+                        "SessionCookie": []
+                    }
+                ],
+                "summary": "Редактировать сообщение",
                 "tags": [
                     "chats"
                 ]

@@ -1,0 +1,48 @@
+syntax = "proto3";
+
+package media.v1;
+
+option go_package = "github.com/go-park-mail-ru/2026_2_se7en/proto/media/v1;mediav1";
+
+import "google/protobuf/timestamp.proto";
+
+service FileService {
+  rpc UploadAvatar(UploadAvatarRequest) returns (UploadAvatarResponse);
+  rpc GetFiles(BatchGetFilesRequest) returns (BatchGetFilesResponse);
+  rpc DeleteFile(DeleteFileRequest) returns (DeleteFileResponse);
+}
+
+message UploadAvatarRequest {
+  string filename = 1;
+  string content_type = 2;
+  bytes content = 3;
+}
+
+message UploadAvatarResponse {
+  FileMetadata file = 1;
+}
+
+message BatchGetFilesRequest {
+  repeated string file_ids = 1;
+}
+
+message BatchGetFilesResponse {
+  repeated FileMetadata files = 1;
+}
+
+message DeleteFileRequest {
+  string file_id = 1;
+}
+
+message DeleteFileResponse {
+  bool deleted = 1;
+}
+
+message FileMetadata {
+  string file_id = 1;
+  string url = 2;
+  string filename = 3;
+  string content_type = 4;
+  int64 size_bytes = 5;
+  google.protobuf.Timestamp created_at = 6;
+}

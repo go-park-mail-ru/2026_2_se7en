@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+package auth.v1;
+
+option go_package = "github.com/go-park-mail-ru/2026_2_se7en/proto/auth/v1;authv1";
+
+import "google/protobuf/timestamp.proto";
+
+service SessionService {
+  rpc CheckSession(CheckSessionRequest)
+  returns (CheckSessionResponse);
+}
+
+message CheckSessionRequest {
+  string session_id         = 1;
+  bool   extend_session_ttl = 2;
+}
+
+message CheckSessionResponse {
+  string                    user_id    = 1;
+  google.protobuf.Timestamp expires_at = 2;
+}

@@ -1,0 +1,42 @@
+syntax = "proto3";
+
+package users.v1;
+
+option go_package = "github.com/go-park-mail-ru/2026_2_se7en/proto/auth/v1;authv1";
+
+import "google/protobuf/timestamp.proto";
+
+service UserService {
+  rpc GetProfiles(GetProfilesRequest) returns (GetProfilesResponse);
+  rpc FilterIDByQuery(FilterIDByQueryRequest) returns (FilterIDByQueryResponse);
+}
+
+message GetProfilesRequest {
+  repeated string user_ids = 1;
+}
+
+message GetProfilesResponse {
+  repeated UserProfile profiles = 1;
+}
+
+message UserProfile {
+  string user_id = 1;
+  string profile_id = 2;
+  string nickname = 3;
+  string first_name = 4;
+  optional string last_name = 5;
+  optional string bio = 6;
+  optional string avatar_file_id = 7;
+  optional string avatar_url = 8;
+  google.protobuf.Timestamp created_at = 9;
+  google.protobuf.Timestamp updated_at = 10;
+}
+
+message FilterIDByQueryRequest {
+  repeated string raw_user_ids = 1;
+  string query = 2;
+}
+
+message FilterIDByQueryResponse {
+  repeated string filtered_user_ids = 1;
+}

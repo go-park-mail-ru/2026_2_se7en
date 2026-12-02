@@ -1,0 +1,65 @@
+groups:
+  - name: default
+    rules:
+    - alert: HttpServerError
+      expr: increase(http_requests_total{status=~"5.."}[1m]) > 0
+      for: 1s
+      labels:
+        severity: critical
+      annotations:
+        summary: "{{ $labels.service }} returned HTTP {{ $labels.status }}"
+        description: "{{ $labels.method }} {{ $labels.path }} of job {{ $labels.job }} returned status {{ $labels.status }}"
+
+    - alert: GrpcErrors
+      expr: increase(grpc_requests_total{code!="OK"}[1m]) > 0
+      for: 1s
+      labels:
+        severity: warning
+      annotations:
+        summary: "{{ $labels.service }} gRPC errors"
+        description: "{{ $labels.method }} of job {{ $labels.job }} returned code {{ $labels.code }}"
+
+    - alert: HighLatency
+      expr: histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket[5m])) by (le, service)) > 1
+      for: 1m
+      labels:
+        severity: warning
+      annotations:
+        summary: "High p99 latency on {{ $labels.service }}"
+        description: "p99 HTTP latency of {{ $labels.service }} is above 1 second"
+
+    - alert: ServiceDown
+      expr: up == 0
+      for: 30s
+      labels:
+        severity: critical
+      annotations:
+        summary: "Service {{ $labels.job }} is down"
+        description: "Prometheus cannot scrape {{ $labels.job }} for 30 seconds"
+
+    - alert: HostHighCPU
+      expr: 100 - (avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 80
+      for: 5m
+      labels:
+        severity: warning
+      annotations:
+        summary: "High CPU on {{ $labels.instance }}"
+        description: "Host CPU usage is above 80% for 5 minutes"
+
+    - alert: HostLowMemory
+      expr: (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100 > 90
+      for: 5m
+      labels:
+        severity: warning
+      annotations:
+        summary: "Low memory on {{ $labels.instance }}"
+        description: "Host memory usage is above 90% for 5 minutes"
+
+    - alert: HostDiskFilling
+      expr: (1 - node_filesystem_avail_bytes{fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay"}) * 100 > 90
+      for: 10m
+      labels:
+        severity: warning
+      annotations:
+        summary: "Disk filling up on {{ $labels.instance }}"
+        description: "Filesystem {{ $labels.mountpoint }} usage is above 90% for 10 minutes"

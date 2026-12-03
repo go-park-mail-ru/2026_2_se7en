@@ -14,8 +14,6 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-// Metrics хранит метрики уровня сервиса: счётчики и латентности
-// HTTP- и gRPC-запросов.
 type Metrics struct {
 	service string
 
@@ -26,7 +24,6 @@ type Metrics struct {
 	grpcDuration      *prometheus.HistogramVec
 }
 
-// New создаёт и регистрирует метрики для сервиса с именем service.
 func New(service string) *Metrics {
 	m := &Metrics{
 		service: service,
@@ -54,14 +51,10 @@ func New(service string) *Metrics {
 	return m
 }
 
-// Handler возвращает обработчик эндпоинта для скрейпинга Prometheus (/metrics).
 func (m *Metrics) Handler() http.Handler {
 	return promhttp.Handler()
 }
 
-// HTTPMiddleware считает запросы и меряет латентность. Лейбл path берётся
-// из шаблона маршрута, когда он доступен, чтобы ограничить количество
-// уникальных комбинаций лейблов.
 func (m *Metrics) HTTPMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -78,8 +71,6 @@ func (m *Metrics) HTTPMiddleware(next http.Handler) http.Handler {
 	})
 }
 
-// UnaryServerInterceptor считает gRPC-запросы и меряет их латентность.
-// Лейбл code — gRPC-статус ответа (OK, NotFound, ...).
 func (m *Metrics) UnaryServerInterceptor() grpc.UnaryServerInterceptor {
 	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
 		start := time.Now()
@@ -93,8 +84,6 @@ func (m *Metrics) UnaryServerInterceptor() grpc.UnaryServerInterceptor {
 	}
 }
 
-// statusResponseWriter запоминает статус-код ответа, чтобы middleware мог
-// записать его в метрики после обработки запроса.
 type statusResponseWriter struct {
 	http.ResponseWriter
 	statusCode  int

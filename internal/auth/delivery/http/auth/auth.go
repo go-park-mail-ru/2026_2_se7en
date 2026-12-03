@@ -35,19 +35,6 @@ func NewAuthDeliveryHttpImpl(authUsecase AuthUsecase, disconnecter SessionDiscon
 	}
 }
 
-// HandleLogin godoc
-// @Summary      Вход в систему
-// @Description  Аутентификация пользователя по email и паролю
-// @Tags         auth
-// @Accept       json
-// @Produce      json
-// @Param        request body LoginRequest true "Данные для входа"
-// @Success      200  {object} UserResponse
-// @Failure 400 {object} httperrors.ErrorResponse
-// @Failure 401 {object} httperrors.ErrorResponse
-// @Failure 409 {object} httperrors.ErrorResponse
-// @Failure 500 {object} httperrors.ErrorResponse
-// @Router       /auth/login [post]
 func (d *AuthDeliveryHttpImpl) HandleLogin(w http.ResponseWriter, r *http.Request, req *LoginRequest) *httperrors.HTTPError {
 
 	result, err := d.authUsecase.Login(r.Context(), req.Email, req.Password)
@@ -67,18 +54,6 @@ func (d *AuthDeliveryHttpImpl) HandleLogin(w http.ResponseWriter, r *http.Reques
 	return nil
 }
 
-// HandleLogout godoc
-// @Summary      Выход из системы
-// @Description  Удаление сессии и очистка cookie
-// @Tags         auth
-// @Produce      json
-// @Security     SessionCookie
-// @Success      204  "Сессия успешно удалена"
-// @Failure 400 {object} httperrors.ErrorResponse
-// @Failure 401 {object} httperrors.ErrorResponse
-// @Failure 409 {object} httperrors.ErrorResponse
-// @Failure 500 {object} httperrors.ErrorResponse
-// @Router       /auth/logout [post]
 func (d *AuthDeliveryHttpImpl) HandleLogout(w http.ResponseWriter, r *http.Request) {
 	sessionCookie, err := r.Cookie(cookie.SessionCookieName)
 	if err != nil {
@@ -109,18 +84,6 @@ func (d *AuthDeliveryHttpImpl) HandleLogout(w http.ResponseWriter, r *http.Reque
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// HandleMe godoc
-// @Summary      Текущий пользователь
-// @Description  Получение информации о текущем авторизованном пользователе
-// @Tags         auth
-// @Produce      json
-// @Security     SessionCookie
-// @Success      200  {object} UserResponse
-// @Failure 400 {object} httperrors.ErrorResponse
-// @Failure 401 {object} httperrors.ErrorResponse
-// @Failure 409 {object} httperrors.ErrorResponse
-// @Failure 500 {object} httperrors.ErrorResponse
-// @Router       /auth/me [get]
 func (d *AuthDeliveryHttpImpl) HandleMe(w http.ResponseWriter, r *http.Request) {
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {

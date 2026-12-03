@@ -25,17 +25,6 @@ func NewContactDeliveryHttpImpl(contactUsecase ContactUsecase, baseLog *slog.Log
 	}
 }
 
-// HandleGetContactsList godoc
-// @Summary Список контактов
-// @Description Возвращает список контактов с профилями и статусом онлайн
-// @Tags contacts
-// @Produce json
-// @Security SessionCookie
-// @Success 200 {array} ContactResponse
-// @Failure 401 {object} httperrors.ErrorResponse
-// @Failure 500 {object} httperrors.ErrorResponse
-// @Failure 503 {object} httperrors.ErrorResponse
-// @Router /contacts [get]
 func (d *ContactDeliveryHttpImpl) HandleGetContactsList(w http.ResponseWriter, r *http.Request) {
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {
@@ -75,21 +64,6 @@ func (d *ContactDeliveryHttpImpl) HandleGetContactsList(w http.ResponseWriter, r
 	httpjson.WriteJSON(w, http.StatusOK, ContactsToResponse(contacts))
 }
 
-// HandleCreateContact godoc
-// @Summary Добавить контакт
-// @Description Добавляет пользователя в контакты по никнейму
-// @Tags contacts
-// @Accept json
-// @Produce json
-// @Security SessionCookie
-// @Param request body CreateContactRequest true "Данные для добавления контакта"
-// @Success 201 "Контакт добавлен"
-// @Failure 400 {object} httperrors.ErrorResponse
-// @Failure 401 {object} httperrors.ErrorResponse
-// @Failure 404 {object} httperrors.ErrorResponse
-// @Failure 409 {object} httperrors.ErrorResponse
-// @Failure 500 {object} httperrors.ErrorResponse
-// @Router /contacts [post]
 func (d *ContactDeliveryHttpImpl) HandleCreateContact(w http.ResponseWriter, r *http.Request, req *CreateContactRequest) *httperrors.HTTPError {
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {
@@ -115,19 +89,6 @@ func (d *ContactDeliveryHttpImpl) HandleCreateContact(w http.ResponseWriter, r *
 	return nil
 }
 
-// HandleDeleteContact godoc
-// @Summary Удалить контакт
-// @Description Удаляет пользователя из списка контактов
-// @Tags contacts
-// @Accept json
-// @Produce json
-// @Security SessionCookie
-// @Param request body DeleteContactRequest true "Данные для удаления контакта"
-// @Success 204 "Контакт удалён"
-// @Failure 401 {object} httperrors.ErrorResponse
-// @Failure 404 {object} httperrors.ErrorResponse
-// @Failure 500 {object} httperrors.ErrorResponse
-// @Router /contacts [delete]
 func (d *ContactDeliveryHttpImpl) HandleDeleteContact(w http.ResponseWriter, r *http.Request, req *DeleteContactRequest) *httperrors.HTTPError {
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {

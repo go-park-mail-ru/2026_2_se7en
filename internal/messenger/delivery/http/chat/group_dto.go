@@ -12,10 +12,11 @@ type CreateGroupRequest struct {
 }
 
 type UpdateGroupRequest struct {
-	IsPublic       *bool   `json:"is_public,omitempty"`
-	Name           *string `json:"name,omitempty"`
-	Description    *string `json:"description,omitempty"`
-	SetDescription bool    `json:"set_description"`
+	IsPublic        *bool   `json:"is_public,omitempty"`
+	CommentsEnabled *bool   `json:"comments_enabled,omitempty"`
+	Name            *string `json:"name,omitempty"`
+	Description     *string `json:"description,omitempty"`
+	SetDescription  bool    `json:"set_description"`
 }
 
 type AddMemberRequest struct {

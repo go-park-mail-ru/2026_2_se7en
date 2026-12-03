@@ -10,8 +10,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func (r *ChatRepositoryImpl) CreateChannel(ctx context.Context, userID uuid.UUID, name string, description *string, public bool) (*models.ChatDetail, error) {
-	return r.createCommunity(ctx, userID, name, description, nil, models.ChatTypeChannel, public)
+func (r *ChatRepositoryImpl) CreateChannel(ctx context.Context, userID uuid.UUID, name string, description *string, public, commentsEnabled bool) (*models.ChatDetail, error) {
+	return r.createCommunity(ctx, userID, name, description, nil, models.ChatTypeChannel, public, commentsEnabled)
 }
 
 func (r *ChatRepositoryImpl) AdvanceChannelRead(ctx context.Context, userID, chatID, messageID uuid.UUID) (bool, error) {
@@ -32,7 +32,7 @@ func (r *ChatRepositoryImpl) AdvanceChannelRead(ctx context.Context, userID, cha
 	const advance = `
 		with post as (
 			select id, created_at from message
-			where id = $3 and chat_id = $2 and deleted_at is null
+			where id = $3 and chat_id = $2 and reply_to_message_id is null and deleted_at is null
 		), advanced as (
 			update user_in_chat member
 			set channel_read_at = post.created_at, channel_read_id = post.id

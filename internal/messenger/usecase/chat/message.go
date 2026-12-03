@@ -18,6 +18,27 @@ func (uc *ChatUsecaseImpl) GetListMessages(ctx context.Context, userID, chatID u
 	return uc.prepareMessagePage(ctx, messages, err)
 }
 
+func (uc *ChatUsecaseImpl) GetMessageComments(ctx context.Context, userID, chatID, postID uuid.UUID, limit int, before *uuid.UUID) ([]models.Message, error) {
+	detail, err := uc.repo.GetChat(ctx, userID, chatID)
+	if err != nil {
+		return nil, err
+	}
+	if detail.Chat == nil || detail.Chat.Type != string(models.ChatTypeChannel) {
+		return nil, models.ErrInvalidChatOperation
+	}
+	if before != nil {
+		exists, existsErr := uc.repo.MessageExists(ctx, chatID, *before)
+		if existsErr != nil {
+			return nil, existsErr
+		}
+		if !exists {
+			return nil, models.ErrMessageNotFound
+		}
+	}
+	messages, err := uc.repo.GetMessageComments(ctx, userID, chatID, postID, limit, before)
+	return uc.prepareMessagePage(ctx, messages, err)
+}
+
 func (uc *ChatUsecaseImpl) GetForwardMessages(ctx context.Context, userID, chatID uuid.UUID, limit int, after *uuid.UUID) ([]models.Message, error) {
 	if err := uc.checkMessagePage(ctx, userID, chatID, after); err != nil {
 		return nil, err

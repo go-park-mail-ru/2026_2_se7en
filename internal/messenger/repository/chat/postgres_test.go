@@ -51,7 +51,7 @@ func postgresChatRepository(t *testing.T) *ChatRepositoryImpl {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	for _, filename := range []string{"001_init.sql", "008_message_views.sql"} {
+	for _, filename := range []string{"001_init.sql", "008_message_views.sql", "009_channel_comments.sql"} {
 		migration, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "migrations", "messenger", filename))
 		if err != nil {
 			t.Fatal(err)
@@ -106,14 +106,14 @@ func TestPostgresGroupMembershipAndPermissions(t *testing.T) {
 	}
 
 	name, description := "Release planning", "Preparation and follow-up"
-	detail, err = repo.UpdateGroup(ctx, admin, id, &name, &description, true, nil)
+	detail, err = repo.UpdateGroup(ctx, admin, id, &name, &description, true, nil, nil)
 	if err != nil || detail.Chat.Name != name || detail.Chat.Description == nil || *detail.Chat.Description != description {
 		t.Fatalf("updated group = %+v, error %v", detail, err)
 	}
 	visibility := true
-	_, err = repo.UpdateGroup(ctx, owner, id, nil, nil, false, &visibility)
+	_, err = repo.UpdateGroup(ctx, owner, id, nil, nil, false, &visibility, nil)
 	requireChatError(t, err, models.ErrInvalidChatOperation)
-	_, err = repo.UpdateGroup(ctx, member, id, &name, nil, false, nil)
+	_, err = repo.UpdateGroup(ctx, member, id, &name, nil, false, nil, nil)
 	requireChatError(t, err, models.ErrChatPermissionDenied)
 
 	firstIcon, secondIcon := uuid.New(), uuid.New()
@@ -244,7 +244,7 @@ func TestPostgresPublicChannelAndReadPosition(t *testing.T) {
 	repo := postgresChatRepository(t)
 	ctx := t.Context()
 	owner, subscriber, stranger := uuid.New(), uuid.New(), uuid.New()
-	channel, err := repo.CreateChannel(ctx, owner, "Announcements", nil, true)
+	channel, err := repo.CreateChannel(ctx, owner, "Announcements", nil, true, true)
 	if err != nil || !channel.IsPublic || channel.Chat.Type != "channel" {
 		t.Fatalf("created channel = %+v, error %v", channel, err)
 	}
@@ -268,8 +268,27 @@ func TestPostgresPublicChannelAndReadPosition(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = repo.CreateMessage(ctx, owner, id, &post.ID, nil, &body, "text")
-	requireChatError(t, err, models.ErrInvalidChatOperation)
+	comment, err := repo.CreateMessage(ctx, subscriber, id, &post.ID, nil, &body, "text")
+	if err != nil || comment.ReplyTo == nil || comment.ReplyTo.ID != post.ID {
+		t.Fatalf("channel comment = %+v, error %v", comment, err)
+	}
+	_, err = repo.CreateMessage(ctx, subscriber, id, &comment.ID, nil, &body, "text")
+	requireChatError(t, err, models.ErrMessageNotFound)
+	posts, err := repo.GetListMessages(ctx, subscriber, id, 10, nil)
+	if err != nil || len(posts) != 1 || posts[0].ID != post.ID || posts[0].CommentsCount != 1 {
+		t.Fatalf("channel post list = %+v, error %v", posts, err)
+	}
+	comments, err := repo.GetMessageComments(ctx, subscriber, id, post.ID, 10, nil)
+	if err != nil || len(comments) != 1 || comments[0].ID != comment.ID {
+		t.Fatalf("channel comments = %+v, error %v", comments, err)
+	}
+	commentsEnabled := false
+	detail, err = repo.UpdateGroup(ctx, owner, id, nil, nil, false, nil, &commentsEnabled)
+	if err != nil || detail.CommentsEnabled {
+		t.Fatalf("disable channel comments = %+v, error %v", detail, err)
+	}
+	_, err = repo.CreateMessage(ctx, subscriber, id, &post.ID, nil, &body, "text")
+	requireChatError(t, err, models.ErrChatPermissionDenied)
 
 	changed, err := repo.AdvanceChannelRead(ctx, subscriber, id, post.ID)
 	if err != nil || !changed {
@@ -291,12 +310,12 @@ func TestPostgresPublicChannelAndReadPosition(t *testing.T) {
 		t.Fatalf("repeated view = %+v, error %v", views, err)
 	}
 	messages, err := repo.GetListMessages(ctx, stranger, id, 10, nil)
-	if err != nil || len(messages) != 1 || messages[0].ViewsCount != 1 {
+	if err != nil || len(messages) != 1 || messages[0].ViewsCount != 1 || messages[0].CommentsCount != 1 {
 		t.Fatalf("public channel messages = %+v, error %v", messages, err)
 	}
 
 	private := false
-	detail, err = repo.UpdateGroup(ctx, owner, id, nil, nil, false, &private)
+	detail, err = repo.UpdateGroup(ctx, owner, id, nil, nil, false, &private, nil)
 	if err != nil || detail.IsPublic {
 		t.Fatalf("private channel = %+v, error %v", detail, err)
 	}

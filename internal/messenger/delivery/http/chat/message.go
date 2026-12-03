@@ -2,6 +2,7 @@ package chat
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -30,6 +31,70 @@ import (
 // @Router       /chats/{id}/messages [get]
 func (d *ChatDeliveryHttpImpl) HandleGetListMessages(w http.ResponseWriter, r *http.Request) {
 	d.handleMessagePage(w, r, false)
+}
+
+func (d *ChatDeliveryHttpImpl) HandleGetMessageComments(w http.ResponseWriter, r *http.Request) {
+	userID, ok := middleware.UserIDFromContext(r.Context())
+	if !ok {
+		httperrors.WriteError(w, httperrors.NewUnauthorized("Authorization required"))
+		return
+	}
+	chatID, postID, invalidField := messagePathIDs(r)
+	if invalidField != "" {
+		httperrors.WriteError(w, httperrors.NewBadRequest("Invalid id", []httperrors.ErrorDetail{{Field: invalidField, Reason: "id must be a valid UUID"}}))
+		return
+	}
+	limit := 50
+	if rawLimit := r.URL.Query().Get("limit"); rawLimit != "" {
+		parsed, err := strconv.Atoi(rawLimit)
+		if err != nil || parsed < 1 || parsed > 100 {
+			httperrors.WriteError(w, httperrors.NewBadRequest("Invalid limit", nil))
+			return
+		}
+		limit = parsed
+	}
+	var before *uuid.UUID
+	if rawBefore := r.URL.Query().Get("before"); rawBefore != "" {
+		id, err := uuid.Parse(rawBefore)
+		if err != nil || id == uuid.Nil {
+			httperrors.WriteError(w, httperrors.NewBadRequest("Invalid before", nil))
+			return
+		}
+		before = &id
+	}
+	items, err := d.chatUsecase.GetMessageComments(r.Context(), userID, chatID, postID, limit+1, before)
+	if err != nil {
+		httperrors.WriteError(w, mapChatError(err))
+		return
+	}
+	hasMore := len(items) > limit
+	if hasMore {
+		items = items[:limit]
+	}
+	response := MessagesToResponse(items)
+	response.HasMore = hasMore
+	if len(items) > 0 {
+		members, membersErr := d.chatUsecase.GetListMembers(r.Context(), userID, chatID)
+		if membersErr != nil {
+			d.log.WarnContext(r.Context(), "could not load channel comment authors", logger.Error(membersErr))
+		} else {
+			profiles := make(map[uuid.UUID]*models.MemberProfile, len(members))
+			for i := range members {
+				profiles[members[i].UserID] = members[i].Profile
+			}
+			for i := range response.Items {
+				profile := profiles[response.Items[i].UserID]
+				if profile == nil {
+					continue
+				}
+				response.Items[i].Author = &MessageAuthorResponse{
+					UserID: profile.UserID, Nickname: profile.Nickname, FirstName: profile.FirstName,
+					LastName: profile.LastName, IconURL: profile.AvatarURL,
+				}
+			}
+		}
+	}
+	httpjson.WriteJSON(w, http.StatusOK, response)
 }
 
 func (d *ChatDeliveryHttpImpl) HandleSearchMessages(w http.ResponseWriter, r *http.Request) {

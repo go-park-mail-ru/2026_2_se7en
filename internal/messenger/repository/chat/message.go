@@ -27,21 +27,41 @@ func (r *ChatRepositoryImpl) MessageExists(ctx context.Context, chatID, messageI
 }
 
 func (r *ChatRepositoryImpl) GetListMessages(ctx context.Context, userID, chatID uuid.UUID, limit int, before *uuid.UUID) ([]models.Message, error) {
-	return r.listMessages(ctx, userID, &chatID, limit, before, nil, "", false)
+	return r.listMessages(ctx, userID, &chatID, limit, before, nil, "", false, nil)
 }
 
 func (r *ChatRepositoryImpl) SearchMessages(ctx context.Context, userID uuid.UUID, chatID, before *uuid.UUID, limit int, query string) ([]models.Message, error) {
-	return r.listMessages(ctx, userID, chatID, limit, before, nil, query, false)
+	return r.listMessages(ctx, userID, chatID, limit, before, nil, query, false, nil)
 }
 
 func (r *ChatRepositoryImpl) GetForwardMessages(ctx context.Context, userID, chatID uuid.UUID, limit int, after *uuid.UUID) ([]models.Message, error) {
 	if after != nil {
-		return r.listMessages(ctx, userID, &chatID, limit, nil, after, "", false)
+		return r.listMessages(ctx, userID, &chatID, limit, nil, after, "", false, nil)
 	}
-	return r.listMessages(ctx, userID, &chatID, limit, nil, nil, "", true)
+	return r.listMessages(ctx, userID, &chatID, limit, nil, nil, "", true, nil)
 }
 
-func (r *ChatRepositoryImpl) listMessages(ctx context.Context, userID uuid.UUID, chatID *uuid.UUID, limit int, before, after *uuid.UUID, search string, fromUnread bool) ([]models.Message, error) {
+func (r *ChatRepositoryImpl) GetMessageComments(ctx context.Context, userID, chatID, postID uuid.UUID, limit int, before *uuid.UUID) ([]models.Message, error) {
+	var postExists bool
+	const checkPost = `
+		select exists (
+			select 1
+			from chat c
+			join user_in_chat member on member.chat_id = c.id and member.user_id = $1 and member.deleted_at is null
+			join message post on post.chat_id = c.id and post.id = $3 and post.reply_to_message_id is null and post.deleted_at is null
+			where c.id = $2 and c.type = 'channel' and c.deleted_at is null
+		)
+	`
+	if err := r.pool.QueryRow(ctx, checkPost, userID, chatID, postID).Scan(&postExists); err != nil {
+		return nil, apperrors.WrapDatabase(err)
+	}
+	if !postExists {
+		return nil, models.ErrMessageNotFound
+	}
+	return r.listMessages(ctx, userID, &chatID, limit, before, nil, "", false, &postID)
+}
+
+func (r *ChatRepositoryImpl) listMessages(ctx context.Context, userID uuid.UUID, chatID *uuid.UUID, limit int, before, after *uuid.UUID, search string, fromUnread bool, replyTo *uuid.UUID) ([]models.Message, error) {
 	r.log.DebugContext(ctx, "database operation", logger.KeyOperation, "GetListMessages", slog.Any(logger.KeyTargetID, userID), slog.Any(logger.KeyChatID, chatID))
 
 	const query = `
@@ -62,6 +82,7 @@ func (r *ChatRepositoryImpl) listMessages(ctx context.Context, userID uuid.UUID,
 			from message m
 			join visible_chats c on c.id = m.chat_id
 			where $7 and m.user_id <> $1 and m.deleted_at is null
+				and (c.type <> 'channel' or m.reply_to_message_id is null)
 				and not exists (
 					select 1 from message_hidden_for_user hidden
 					where hidden.message_id = m.id and hidden.user_id = $1
@@ -85,7 +106,10 @@ func (r *ChatRepositoryImpl) listMessages(ctx context.Context, userID uuid.UUID,
 			(reply.deleted_at is not null or hidden_reply.message_id is not null),
 			case when $2::uuid is null then c.name else '' end,
 			peer.user_id,
-			(select count(*)::int from message_view v where v.message_id = m.id)
+			(select count(*)::int from message_view v where v.message_id = m.id),
+			case when c.type = 'channel' and m.reply_to_message_id is null then
+				(select count(*)::int from message comment where comment.reply_to_message_id = m.id and comment.deleted_at is null)
+				else 0 end
 		from message m
 		join visible_chats c on c.id = m.chat_id
 		left join message_hidden_for_user hidden on hidden.message_id = m.id and hidden.user_id = $1
@@ -97,12 +121,18 @@ func (r *ChatRepositoryImpl) listMessages(ctx context.Context, userID uuid.UUID,
 			and ($4::uuid is null or (m.created_at, m.id) < (select created_at, id from boundary))
 			and ($5::uuid is null or (m.created_at, m.id) > (select created_at, id from boundary))
 			and (not $7 or (m.created_at, m.id) >= (select created_at, id from first_unread))
+			and (c.type <> 'channel' or $8::uuid is not null or m.reply_to_message_id is null)
+			and ($8::uuid is null or m.reply_to_message_id = $8)
+			and ($8::uuid is null or exists (
+				select 1 from message post
+				where post.id = $8 and post.chat_id = c.id and post.reply_to_message_id is null
+			))
 		order by case when $5::uuid is not null or $7 then m.created_at end,
 			case when $5::uuid is not null or $7 then m.id end,
 			m.created_at desc, m.id desc
 		limit $6
 	`
-	rows, err := r.pool.Query(ctx, query, userID, chatID, search, before, after, limit, fromUnread)
+	rows, err := r.pool.Query(ctx, query, userID, chatID, search, before, after, limit, fromUnread, replyTo)
 
 	if err != nil {
 		r.log.ErrorContext(ctx, "GetListMessages failed", logger.Error(err))
@@ -123,7 +153,7 @@ func (r *ChatRepositoryImpl) listMessages(ctx context.Context, userID uuid.UUID,
 			&db.ID, &db.UserID, &db.ChatID, &db.StickerID,
 			&db.Content, &db.IsEdited, &db.IsRead, &db.Type, &db.CreatedAt, &db.UpdatedAt,
 			&db.DeletedAt, &db.IsDeleted, &db.DeletedForMe,
-			&replyID, &replyUserID, &replyContent, &replyIsDeleted, &chatName, &peerID, &db.ViewsCount,
+			&replyID, &replyUserID, &replyContent, &replyIsDeleted, &chatName, &peerID, &db.ViewsCount, &db.CommentsCount,
 		)
 		if err != nil {
 			r.log.ErrorContext(ctx, "GetListMessages failed", logger.Error(err))
@@ -198,11 +228,18 @@ func (r *ChatRepositoryImpl) CreateMessage(ctx context.Context, userID, chatID u
 	}
 
 	if chatType == models.ChatTypeChannel {
-		if actorRole != models.ChatRoleCreator && actorRole != models.ChatRoleAdmin {
-			return nil, models.ErrChatPermissionDenied
-		}
-		if replyToMessageID != nil {
-			return nil, models.ErrInvalidChatOperation
+		if replyToMessageID == nil {
+			if actorRole != models.ChatRoleCreator && actorRole != models.ChatRoleAdmin {
+				return nil, models.ErrChatPermissionDenied
+			}
+		} else {
+			var commentsEnabled bool
+			if err := tx.QueryRow(ctx, `select comments_enabled from chat where id = $1`, chatID).Scan(&commentsEnabled); err != nil {
+				return nil, apperrors.WrapDatabase(err)
+			}
+			if !commentsEnabled {
+				return nil, models.ErrChatPermissionDenied
+			}
 		}
 	}
 
@@ -220,10 +257,11 @@ func (r *ChatRepositoryImpl) CreateMessage(ctx context.Context, userID, chatID u
 				)) as is_deleted
 			from message reply
 			where reply.id = $1 and reply.chat_id = $2 and reply.deleted_at is null
+				and ($4 <> 'channel' or reply.reply_to_message_id is null)
 			for share of reply
 		`
 		preview := &models.MessageReplyPreview{}
-		err = tx.QueryRow(ctx, getReplyPreview, *replyToMessageID, chatID, userID).Scan(
+		err = tx.QueryRow(ctx, getReplyPreview, *replyToMessageID, chatID, userID, chatType).Scan(
 			&preview.ID,
 			&preview.UserID,
 			&preview.Content,

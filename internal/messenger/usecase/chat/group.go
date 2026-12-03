@@ -85,8 +85,8 @@ func (uc *ChatUsecaseImpl) CreateGroup(ctx context.Context, userID uuid.UUID, na
 	return uc.repo.CreateGroup(ctx, userID, name, description, members)
 }
 
-func (uc *ChatUsecaseImpl) UpdateGroup(ctx context.Context, userID, chatID uuid.UUID, name, description *string, setDescription bool, public *bool) (*models.ChatDetail, error) {
-	detail, err := uc.repo.UpdateGroup(ctx, userID, chatID, name, description, setDescription, public)
+func (uc *ChatUsecaseImpl) UpdateGroup(ctx context.Context, userID, chatID uuid.UUID, name, description *string, setDescription bool, public, commentsEnabled *bool) (*models.ChatDetail, error) {
+	detail, err := uc.repo.UpdateGroup(ctx, userID, chatID, name, description, setDescription, public, commentsEnabled)
 	if err != nil {
 		return nil, err
 	}

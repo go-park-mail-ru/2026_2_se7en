@@ -45,6 +45,7 @@ type mockChatUsecase struct {
 	targetID         uuid.UUID
 	limit            int
 	chatType         string
+	commentsEnabled  bool
 }
 
 func (m *mockChatUsecase) RecordMessageViews(ctx context.Context, userID, chatID uuid.UUID, ids []uuid.UUID) ([]models.MessageViewsCount, error) {
@@ -700,8 +701,9 @@ func (m *mockChatUsecase) HideDialog(context.Context, uuid.UUID, uuid.UUID) erro
 	return m.err
 }
 
-func (m *mockChatUsecase) CreateChannel(_ context.Context, userID uuid.UUID, name string, _ *string, _ bool) (*models.ChatDetail, error) {
+func (m *mockChatUsecase) CreateChannel(_ context.Context, userID uuid.UUID, name string, _ *string, _ bool, commentsEnabled bool) (*models.ChatDetail, error) {
 	m.userID, m.messageContent, m.called = userID, name, true
+	m.commentsEnabled = commentsEnabled
 	return m.detail, m.err
 }
 
@@ -715,7 +717,7 @@ func (m *mockChatUsecase) CreateGroup(context.Context, uuid.UUID, string, *strin
 	return m.detail, m.err
 }
 
-func (m *mockChatUsecase) UpdateGroup(context.Context, uuid.UUID, uuid.UUID, *string, *string, bool, *bool) (*models.ChatDetail, error) {
+func (m *mockChatUsecase) UpdateGroup(context.Context, uuid.UUID, uuid.UUID, *string, *string, bool, *bool, *bool) (*models.ChatDetail, error) {
 	m.called = true
 	return m.detail, m.err
 }
@@ -764,6 +766,11 @@ func (m *mockChatUsecase) GetForwardMessages(context.Context, uuid.UUID, uuid.UU
 }
 
 func (m *mockChatUsecase) GetListMessages(context.Context, uuid.UUID, uuid.UUID, int, *uuid.UUID) ([]models.Message, error) {
+	m.called = true
+	return m.messages, m.err
+}
+
+func (m *mockChatUsecase) GetMessageComments(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, int, *uuid.UUID) ([]models.Message, error) {
 	m.called = true
 	return m.messages, m.err
 }
@@ -971,8 +978,8 @@ func TestMessageToResponseIncludesAndRedactsReplyPreview(t *testing.T) {
 	}
 
 	response = MessageToResponse(models.Message{ReplyTo: &models.MessageReplyPreview{ID: replyID}})
-	if response.ReplyTo != nil {
-		t.Fatalf("reply preview without author data should be omitted: %+v", response.ReplyTo)
+	if response.ReplyTo == nil || response.ReplyTo.ID != replyID || response.ReplyTo.UserID != nil {
+		t.Fatalf("reply target should remain available without author data: %+v", response.ReplyTo)
 	}
 
 	response = MessageToResponse(models.Message{ReplyTo: &models.MessageReplyPreview{

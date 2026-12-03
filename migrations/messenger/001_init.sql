@@ -17,6 +17,7 @@ create table if not exists chat (
     description text,
     type text not null,
     is_public boolean not null default false,
+    comments_enabled boolean not null default true,
     members_count integer not null default 0,
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),

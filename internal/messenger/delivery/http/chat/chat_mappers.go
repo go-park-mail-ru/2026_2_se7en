@@ -75,6 +75,7 @@ func ChatDetailToResponse(detail *models.ChatDetail) *ChatDetailResponse {
 		subscribed := detail.Role != "guest"
 		response.IsSubscribed = &subscribed
 		response.IsPublic = &detail.IsPublic
+		response.CommentsEnabled = &detail.CommentsEnabled
 		if detail.IsPublic {
 			response.Link = "/api/v1/chats/" + chat.ID.String() + "/preview"
 		}

@@ -68,7 +68,7 @@ func TestHTTPMiddlewareRecordsWebSocketUpgrade(t *testing.T) {
 
 	recorder := httptest.NewRecorder()
 	m.Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/metrics", nil))
-	want := `http_requests_total{method="GET",path="GET /ws",service="messenger",status="Switching Protocols"} 1`
+	want := `http_requests_total{method="GET",path="GET /ws",service="messenger",status="101"} 1`
 	if !strings.Contains(recorder.Body.String(), want+"\n") {
 		t.Errorf("expected /metrics to include %s", want)
 	}

@@ -12,6 +12,7 @@ import (
 
 type Config struct {
 	Addr                string
+	GRPCTLSDir          string
 	AuthGRPCAddr        string
 	AuthGRPCTarget      string
 	MessengerGRPCAddr   string
@@ -33,6 +34,7 @@ func Load() (Config, error) {
 	var err error
 
 	cfg.Addr = getEnv("ADDR", ":8080")
+	cfg.GRPCTLSDir = os.Getenv("GRPC_TLS_DIR")
 	cfg.AuthGRPCAddr = getEnv("AUTH_GRPC_ADDR", ":9090")
 	cfg.AuthGRPCTarget = getEnv("AUTH_GRPC_TARGET", "localhost:9090")
 	cfg.MessengerGRPCAddr = getEnv("MESSENGER_GRPC_ADDR", ":9090")

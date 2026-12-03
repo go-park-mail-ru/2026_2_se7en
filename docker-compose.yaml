@@ -54,9 +54,12 @@ services:
       AUTH_GRPC_ADDR: ":9090"
       MESSENGER_GRPC_TARGET: "messenger:9090"
       MEDIA_GRPC_TARGET: "media:9090"
+      GRPC_TLS_DIR: /run/se7en/grpc-tls
       DATABASE_URL: "postgres://auth:${AUTH_DB_PASSWORD:-dev-auth}@auth-db:5432/auth?sslmode=disable"
       CSRF_SECRET: ${CSRF_SECRET:?Set CSRF_SECRET}
       ORIGINS: ${ORIGINS:-http://localhost:3000}
+    volumes:
+      - "${GRPC_TLS_ROOT:-./.dev-certs}/auth:/run/se7en/grpc-tls:ro"
     depends_on:
       auth-db:
         condition: service_healthy
@@ -71,9 +74,12 @@ services:
       MESSENGER_GRPC_ADDR: ":9090"
       AUTH_GRPC_TARGET: "auth:9090"
       MEDIA_GRPC_TARGET: "media:9090"
+      GRPC_TLS_DIR: /run/se7en/grpc-tls
       DATABASE_URL: "postgres://messenger:${MESSENGER_DB_PASSWORD:-dev-messenger}@messenger-db:5432/messenger?sslmode=disable"
       CSRF_SECRET: ${CSRF_SECRET:?Set CSRF_SECRET}
       ORIGINS: ${ORIGINS:-http://localhost:3000}
+    volumes:
+      - "${GRPC_TLS_ROOT:-./.dev-certs}/messenger:/run/se7en/grpc-tls:ro"
     depends_on:
       messenger-db:
         condition: service_healthy
@@ -87,8 +93,10 @@ services:
       ADDR: ":8080"
       MEDIA_GRPC_ADDR: ":9090"
       DATABASE_URL: "postgres://media:${MEDIA_DB_PASSWORD:-dev-media}@media-db:5432/media?sslmode=disable"
+      GRPC_TLS_DIR: /run/se7en/grpc-tls
     volumes:
       - media-uploads:/app/uploads
+      - "${GRPC_TLS_ROOT:-./.dev-certs}/media:/run/se7en/grpc-tls:ro"
     depends_on:
       media-db:
         condition: service_healthy

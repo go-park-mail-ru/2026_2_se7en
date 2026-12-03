@@ -13,13 +13,13 @@ import (
 
 	"github.com/go-park-mail-ru/2026_2_se7en/config"
 	grpcmiddleware "github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/grpc/middleware"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/grpc/transport"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/csrf"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/postgres"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/router"
 	"github.com/joho/godotenv"
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
 )
 
 func main() {
@@ -42,6 +42,11 @@ func run() error {
 		return fmt.Errorf("init logger: %w", err)
 	}
 	slog.SetDefault(log)
+
+	grpcTransport, err := transport.Load(cfg.GRPCTLSDir)
+	if err != nil {
+		return fmt.Errorf("init gRPC transport: %w", err)
+	}
 	csrfTokens, err := csrf.NewHMACHashToken(cfg.CSRFSecret)
 	if err != nil {
 		return fmt.Errorf("init csrf tokens: %w", err)
@@ -55,21 +60,21 @@ func run() error {
 	}
 	defer postgres.Close(db)
 	authConnection, err := grpc.NewClient(cfg.AuthGRPCTarget,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpcTransport.Client("auth.internal"),
 		grpc.WithUnaryInterceptor(grpcmiddleware.RequestIDUnaryClientInterceptor))
 	if err != nil {
 		return fmt.Errorf("create auth client: %w", err)
 	}
 	defer authConnection.Close()
 	mediaConnection, err := grpc.NewClient(cfg.MediaGRPCTarget,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpcTransport.Client("media.internal"),
 		grpc.WithUnaryInterceptor(grpcmiddleware.RequestIDUnaryClientInterceptor))
 	if err != nil {
 		return fmt.Errorf("create media client: %w", err)
 	}
 	defer mediaConnection.Close()
 
-	handler, grpcServer, hub := router.New(db, authConnection, mediaConnection, cfg.Origins, csrfTokens, log)
+	handler, grpcServer, hub := router.New(db, authConnection, mediaConnection, cfg.Origins, csrfTokens, log, grpcTransport.Server("auth.internal"))
 	httpServer := &http.Server{
 		Addr: cfg.Addr, Handler: handler,
 		ReadTimeout: cfg.ReadTimeout, WriteTimeout: cfg.WriteTimeout, IdleTimeout: cfg.IdleTimeout,

@@ -18,7 +18,7 @@ import (
 	"google.golang.org/grpc"
 )
 
-func New(db *postgres.DB, uploadDir string, log *slog.Logger) (http.Handler, *grpc.Server) {
+func New(db *postgres.DB, uploadDir string, log *slog.Logger, options ...grpc.ServerOption) (http.Handler, *grpc.Server) {
 	metrics := metrics.New("media")
 
 	fileRepository := filerepo.NewFileRepository(db.Pool(), log)
@@ -26,13 +26,13 @@ func New(db *postgres.DB, uploadDir string, log *slog.Logger) (http.Handler, *gr
 	fileUsecase := fileusecase.NewFileUsecase(fileRepository, storageRepository, log)
 	avatarUsecase := avatarusecase.NewAvatarUsecase(fileUsecase, log)
 
-	grpcServer := grpc.NewServer(
-		grpc.MaxRecvMsgSize(6*1024*1024),
+	grpcServer := grpc.NewServer(append([]grpc.ServerOption{
+		grpc.MaxRecvMsgSize(6 * 1024 * 1024),
 		grpc.ChainUnaryInterceptor(
 			grpcmiddleware.RequestIDUnaryServerInterceptor,
 			metrics.UnaryServerInterceptor(),
 		),
-	)
+	}, options...)...)
 	mediav1.RegisterFileServiceServer(grpcServer, grpcfile.NewFileDeliveryGrpcImpl(avatarUsecase, fileUsecase, log))
 	mux := http.NewServeMux()
 	mediahttp.RegisterRoutes(mux, uploadDir)

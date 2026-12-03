@@ -12,6 +12,20 @@ import (
 	"github.com/google/uuid"
 )
 
+// HandleCreateGroup godoc
+// @Summary      Создать групповой чат
+// @Description  Создаёт группу и добавляет указанных участников
+// @Tags         chats
+// @Accept       json
+// @Produce      json
+// @Security     SessionCookie
+// @Param        request body CreateGroupRequest true "Данные группы"
+// @Success      201 {object} ChatDetailResponse
+// @Failure      400 {object} httperrors.ErrorResponse
+// @Failure      401 {object} httperrors.ErrorResponse
+// @Failure      404 {object} httperrors.ErrorResponse
+// @Failure      500 {object} httperrors.ErrorResponse
+// @Router       /chats/groups [post]
 func (d *ChatDeliveryHttpImpl) HandleCreateGroup(w http.ResponseWriter, r *http.Request, req *CreateGroupRequest) *httperrors.HTTPError {
 
 	userID, ok := middleware.UserIDFromContext(r.Context())
@@ -46,6 +60,22 @@ func (d *ChatDeliveryHttpImpl) HandleCreateGroup(w http.ResponseWriter, r *http.
 	return nil
 }
 
+// HandleUpdateGroup godoc
+// @Summary      Изменить групповой чат
+// @Description  Обновляет название и/или описание группы; set_description разрешает изменить или очистить описание
+// @Tags         chats
+// @Accept       json
+// @Produce      json
+// @Security     SessionCookie
+// @Param        id path string true "ID группы (UUID)" format(uuid)
+// @Param        request body UpdateGroupRequest true "Изменяемые поля"
+// @Success      200 {object} ChatDetailResponse
+// @Failure      400 {object} httperrors.ErrorResponse
+// @Failure      401 {object} httperrors.ErrorResponse
+// @Failure      403 {object} httperrors.ErrorResponse
+// @Failure      404 {object} httperrors.ErrorResponse
+// @Failure      500 {object} httperrors.ErrorResponse
+// @Router       /chats/{id} [patch]
 func (d *ChatDeliveryHttpImpl) HandleUpdateGroup(w http.ResponseWriter, r *http.Request, req *UpdateGroupRequest) *httperrors.HTTPError {
 
 	userID, ok := middleware.UserIDFromContext(r.Context())
@@ -76,6 +106,22 @@ func (d *ChatDeliveryHttpImpl) HandleUpdateGroup(w http.ResponseWriter, r *http.
 	return nil
 }
 
+// HandleUploadGroupAvatar godoc
+// @Summary      Загрузить или заменить аватар группы
+// @Description  Только создатель или администратор. Файл JPEG, PNG или WebP до 5 МиБ; icon_url — путь относительно адреса backend.
+// @Tags         chats
+// @Accept       multipart/form-data
+// @Produce      json
+// @Security     SessionCookie
+// @Param        id path string true "ID группы (UUID)" format(uuid)
+// @Param        file formData file true "Аватар"
+// @Success      200 {object} ChatDetailResponse
+// @Failure      400 {object} httperrors.ErrorResponse
+// @Failure      401 {object} httperrors.ErrorResponse
+// @Failure      403 {object} httperrors.ErrorResponse
+// @Failure      404 {object} httperrors.ErrorResponse
+// @Failure      500 {object} httperrors.ErrorResponse
+// @Router       /chats/{id}/avatar [put]
 func (d *ChatDeliveryHttpImpl) HandleUploadGroupAvatar(w http.ResponseWriter, r *http.Request) {
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {
@@ -105,6 +151,19 @@ func (d *ChatDeliveryHttpImpl) HandleUploadGroupAvatar(w http.ResponseWriter, r 
 	httpjson.WriteJSON(w, http.StatusOK, ChatDetailToResponse(detail))
 }
 
+// HandleGetListMembers godoc
+// @Summary      Участники чата
+// @Description  Возвращает активных участников чата с ролями, профилями и статусом онлайн
+// @Tags         chats
+// @Produce      json
+// @Security     SessionCookie
+// @Param        id path string true "ID чата (UUID)" format(uuid)
+// @Success      200 {object} ListMembersResponse
+// @Failure      400 {object} httperrors.ErrorResponse
+// @Failure      401 {object} httperrors.ErrorResponse
+// @Failure      404 {object} httperrors.ErrorResponse
+// @Failure      500 {object} httperrors.ErrorResponse
+// @Router       /chats/{id}/members [get]
 func (d *ChatDeliveryHttpImpl) HandleGetListMembers(w http.ResponseWriter, r *http.Request) {
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {
@@ -137,6 +196,23 @@ func (d *ChatDeliveryHttpImpl) HandleGetListMembers(w http.ResponseWriter, r *ht
 	httpjson.WriteJSON(w, http.StatusOK, response)
 }
 
+// HandleAddMember godoc
+// @Summary      Добавить участника в группу
+// @Description  Добавляет пользователя в группу и возвращает его данные
+// @Tags         chats
+// @Accept       json
+// @Produce      json
+// @Security     SessionCookie
+// @Param        id path string true "ID группы (UUID)" format(uuid)
+// @Param        request body AddMemberRequest true "ID нового участника"
+// @Success      201 {object} ChatMemberResponse
+// @Failure      400 {object} httperrors.ErrorResponse
+// @Failure      401 {object} httperrors.ErrorResponse
+// @Failure      403 {object} httperrors.ErrorResponse
+// @Failure      404 {object} httperrors.ErrorResponse
+// @Failure      409 {object} httperrors.ErrorResponse
+// @Failure      500 {object} httperrors.ErrorResponse
+// @Router       /chats/{id}/members [post]
 func (d *ChatDeliveryHttpImpl) HandleAddMember(w http.ResponseWriter, r *http.Request, req *AddMemberRequest) *httperrors.HTTPError {
 
 	userID, ok := middleware.UserIDFromContext(r.Context())
@@ -180,6 +256,23 @@ func (d *ChatDeliveryHttpImpl) HandleAddMember(w http.ResponseWriter, r *http.Re
 	return nil
 }
 
+// HandleUpdateMemberRole godoc
+// @Summary      Изменить роль участника группы
+// @Description  Только создатель группы может назначить участника администратором или вернуть его к роли участника
+// @Tags         chats
+// @Accept       json
+// @Produce      json
+// @Security     SessionCookie
+// @Param        id path string true "ID группы (UUID)" format(uuid)
+// @Param        user_id path string true "ID участника (UUID)" format(uuid)
+// @Param        request body UpdateMemberRoleRequest true "Новая роль участника"
+// @Success      200 {object} ChatMemberResponse
+// @Failure      400 {object} httperrors.ErrorResponse
+// @Failure      401 {object} httperrors.ErrorResponse
+// @Failure      403 {object} httperrors.ErrorResponse
+// @Failure      404 {object} httperrors.ErrorResponse
+// @Failure      500 {object} httperrors.ErrorResponse
+// @Router       /chats/{id}/members/{user_id}/role [patch]
 func (d *ChatDeliveryHttpImpl) HandleUpdateMemberRole(w http.ResponseWriter, r *http.Request, req *UpdateMemberRoleRequest) *httperrors.HTTPError {
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {
@@ -218,6 +311,20 @@ func (d *ChatDeliveryHttpImpl) HandleUpdateMemberRole(w http.ResponseWriter, r *
 	return nil
 }
 
+// HandleRemoveMember godoc
+// @Summary      Удалить участника из группы
+// @Description  Удаляет участника группы или позволяет пользователю выйти из неё
+// @Tags         chats
+// @Security     SessionCookie
+// @Param        id path string true "ID группы (UUID)" format(uuid)
+// @Param        user_id path string true "ID участника (UUID)" format(uuid)
+// @Success      204 "Участник удалён"
+// @Failure      400 {object} httperrors.ErrorResponse
+// @Failure      401 {object} httperrors.ErrorResponse
+// @Failure      403 {object} httperrors.ErrorResponse
+// @Failure      404 {object} httperrors.ErrorResponse
+// @Failure      500 {object} httperrors.ErrorResponse
+// @Router       /chats/{id}/members/{user_id} [delete]
 func (d *ChatDeliveryHttpImpl) HandleRemoveMember(w http.ResponseWriter, r *http.Request) {
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {
@@ -259,6 +366,19 @@ func (d *ChatDeliveryHttpImpl) HandleRemoveMember(w http.ResponseWriter, r *http
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// HandleLeaveGroup godoc
+// @Summary      Выйти из группы
+// @Description  Удаляет текущего пользователя из группы
+// @Tags         chats
+// @Security     SessionCookie
+// @Param        id path string true "ID группы (UUID)" format(uuid)
+// @Success      204 "Выход из группы выполнен"
+// @Failure      400 {object} httperrors.ErrorResponse
+// @Failure      401 {object} httperrors.ErrorResponse
+// @Failure      403 {object} httperrors.ErrorResponse
+// @Failure      404 {object} httperrors.ErrorResponse
+// @Failure      500 {object} httperrors.ErrorResponse
+// @Router       /chats/{id}/leave [delete]
 func (d *ChatDeliveryHttpImpl) HandleLeaveGroup(w http.ResponseWriter, r *http.Request) {
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {

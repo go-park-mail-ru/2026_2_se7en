@@ -27,6 +27,18 @@ func NewRegisterDeliveryHttpImpl(registerUsecase RegisterUsecase, baseLog *slog.
 	}
 }
 
+// HandleRegister godoc
+// @Summary      Регистрация пользователя
+// @Description  Регистрация нового пользователя с автоматическим входом
+// @Tags         auth
+// @Accept       json
+// @Produce      json
+// @Param        request body RegisterRequest true "Данные для регистрации"
+// @Success      201  {object} RegisterResponse
+// @Failure      400  {object} httperrors.ErrorResponse
+// @Failure      409  {object} httperrors.ErrorResponse
+// @Failure      500  {object} httperrors.ErrorResponse
+// @Router       /auth/register [post]
 func (d *RegisterDeliveryHttpImpl) HandleRegister(w http.ResponseWriter, r *http.Request, req *RegisterRequest) *httperrors.HTTPError {
 
 	userModel := RegisterRequestToModel(req)

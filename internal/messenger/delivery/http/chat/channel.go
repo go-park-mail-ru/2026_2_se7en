@@ -34,6 +34,18 @@ func (r *AdvanceChannelReadRequest) IsValid() []httperrors.ErrorDetail {
 	return nil
 }
 
+// HandleCreateChannel godoc
+// @Summary      Создать канал
+// @Tags         chats
+// @Accept       json
+// @Produce      json
+// @Security     SessionCookie
+// @Param        request body CreateChannelRequest true "Данные канала"
+// @Success      201 {object} ChatDetailResponse
+// @Failure      400 {object} httperrors.ErrorResponse
+// @Failure      401 {object} httperrors.ErrorResponse
+// @Failure      500 {object} httperrors.ErrorResponse
+// @Router       /chats/channels [post]
 func (d *ChatDeliveryHttpImpl) HandleCreateChannel(w http.ResponseWriter, r *http.Request, req *CreateChannelRequest) *httperrors.HTTPError {
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {
@@ -54,6 +66,19 @@ func (d *ChatDeliveryHttpImpl) HandleCreateChannel(w http.ResponseWriter, r *htt
 	return nil
 }
 
+// HandleAdvanceChannelRead godoc
+// @Summary      Обновить личную позицию чтения канала
+// @Tags         chats
+// @Accept       json
+// @Security     SessionCookie
+// @Param        id path string true "ID канала" format(uuid)
+// @Param        request body AdvanceChannelReadRequest true "Последний прочитанный пост"
+// @Success      204
+// @Failure      400 {object} httperrors.ErrorResponse
+// @Failure      401 {object} httperrors.ErrorResponse
+// @Failure      404 {object} httperrors.ErrorResponse
+// @Failure      500 {object} httperrors.ErrorResponse
+// @Router       /chats/{id}/read [patch]
 func (d *ChatDeliveryHttpImpl) HandleAdvanceChannelRead(w http.ResponseWriter, r *http.Request, req *AdvanceChannelReadRequest) *httperrors.HTTPError {
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {
@@ -81,10 +106,24 @@ func (d *ChatDeliveryHttpImpl) HandleAdvanceChannelRead(w http.ResponseWriter, r
 	return nil
 }
 
+// @Summary Просмотреть публичный канал
+// @Tags chats
+// @Security SessionCookie
+// @Param id path string true "ID канала" format(uuid)
+// @Success 200 {object} ChatDetailResponse
+// @Failure 404 {object} httperrors.ErrorResponse
+// @Router /chats/{id}/preview [get]
 func (d *ChatDeliveryHttpImpl) HandlePreviewChannel(w http.ResponseWriter, r *http.Request) {
 	d.publicChannelResponse(w, r, d.chatUsecase.PreviewChannel)
 }
 
+// @Summary Подписаться на публичный канал
+// @Tags chats
+// @Security SessionCookie
+// @Param id path string true "ID канала" format(uuid)
+// @Success 200 {object} ChatDetailResponse
+// @Failure 404 {object} httperrors.ErrorResponse
+// @Router /chats/{id}/subscribe [post]
 func (d *ChatDeliveryHttpImpl) HandleSubscribeChannel(w http.ResponseWriter, r *http.Request) {
 	d.publicChannelResponse(w, r, d.chatUsecase.SubscribeChannel)
 }

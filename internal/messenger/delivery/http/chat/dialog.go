@@ -11,6 +11,20 @@ import (
 	"github.com/google/uuid"
 )
 
+// HandleCreateDialog godoc
+// @Summary      Получить или создать диалог
+// @Description  Возвращает существующий диалог с пользователем или создаёт новый
+// @Tags         chats
+// @Accept       json
+// @Produce      json
+// @Security     SessionCookie
+// @Param        request body CreateDialogRequest true "Данные для создания"
+// @Success      200 {object} ChatDetailResponse
+// @Failure      400 {object} httperrors.ErrorResponse
+// @Failure      401 {object} httperrors.ErrorResponse
+// @Failure      404 {object} httperrors.ErrorResponse
+// @Failure      500 {object} httperrors.ErrorResponse
+// @Router       /chats/dialogs [post]
 func (d *ChatDeliveryHttpImpl) HandleCreateDialog(w http.ResponseWriter, r *http.Request, req *CreateDialogRequest) *httperrors.HTTPError {
 
 	userID, ok := middleware.UserIDFromContext(r.Context())
@@ -46,6 +60,18 @@ func (d *ChatDeliveryHttpImpl) HandleCreateDialog(w http.ResponseWriter, r *http
 	return nil
 }
 
+// HandleHideDialog godoc
+// @Summary      Скрыть диалог
+// @Description  Убирает текущего пользователя из диалога
+// @Tags         chats
+// @Security     SessionCookie
+// @Param        id path string true "ID диалога (UUID)" format(uuid)
+// @Success      204 "Диалог скрыт"
+// @Failure      400 {object} httperrors.ErrorResponse
+// @Failure      401 {object} httperrors.ErrorResponse
+// @Failure      404 {object} httperrors.ErrorResponse
+// @Failure      500 {object} httperrors.ErrorResponse
+// @Router       /chats/{id}/hide [post]
 func (d *ChatDeliveryHttpImpl) HandleHideDialog(w http.ResponseWriter, r *http.Request) {
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {

@@ -1,5 +1,7 @@
 package users
 
+//go:generate mockgen -source=interfaces.go -destination=mock_usecase_test.go -package=users
+
 import (
 	"context"
 

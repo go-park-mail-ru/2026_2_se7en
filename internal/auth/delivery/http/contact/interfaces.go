@@ -1,5 +1,7 @@
 package contact
 
+//go:generate mockgen -source=interfaces.go -destination=mock_usecase_test.go -package=contact
+
 import (
 	"context"
 

@@ -46,6 +46,22 @@ func NewChatDeliveryHttpImpl(chatUsecase ChatUsecase, broadcaster Broadcaster, b
 		chatUsecase: chatUsecase, broadcaster: broadcaster}
 }
 
+// HandleGetListUserChats godoc
+// @Summary      Список чатов пользователя
+// @Description  Возвращает страницу чатов с фильтрацией по типу
+// @Tags         chats
+// @Produce      json
+// @Security     SessionCookie
+// @Param        limit  query    int     false  "Размер списка (1-50)"  default(20)
+// @Param        type   query    string  false  "Фильтр по типу чата"    Enums(dialog, group, channel)
+// @Param        after_time query string false "Время активности последнего чата (RFC3339Nano)"
+// @Param        after_id   query string false "ID последнего чата"
+// @Success      200  {object} ListChatsResponse
+// @Failure 400 {object} httperrors.ErrorResponse
+// @Failure 401 {object} httperrors.ErrorResponse
+// @Failure 409 {object} httperrors.ErrorResponse
+// @Failure 500 {object} httperrors.ErrorResponse
+// @Router       /chats [get]
 func (d *ChatDeliveryHttpImpl) HandleGetListUserChats(w http.ResponseWriter, r *http.Request) {
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {
@@ -126,6 +142,19 @@ func (d *ChatDeliveryHttpImpl) HandleGetListUserChats(w http.ResponseWriter, r *
 	httpjson.WriteJSON(w, http.StatusOK, response)
 }
 
+// HandleGetChatDetail godoc
+// @Summary      Детали чата для пользователя
+// @Description  Возвращает чат и роль текущего пользователя в нём
+// @Tags         chats
+// @Produce      json
+// @Security     SessionCookie
+// @Param        id path string true "ID чата (UUID)" format(uuid)
+// @Success      200  {object} ChatDetailResponse
+// @Failure 400 {object} httperrors.ErrorResponse
+// @Failure 401 {object} httperrors.ErrorResponse
+// @Failure 404 {object} httperrors.ErrorResponse
+// @Failure 500 {object} httperrors.ErrorResponse
+// @Router       /chats/{id} [get]
 func (d *ChatDeliveryHttpImpl) HandleGetChatDetail(w http.ResponseWriter, r *http.Request) {
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {
@@ -155,6 +184,19 @@ func (d *ChatDeliveryHttpImpl) HandleGetChatDetail(w http.ResponseWriter, r *htt
 	httpjson.WriteJSON(w, http.StatusOK, ChatDetailToResponse(result))
 }
 
+// HandleDeleteChat godoc
+// @Summary      Удалить чат
+// @Description  Удаляет диалог для обоих участников или группу для её создателя
+// @Tags         chats
+// @Security     SessionCookie
+// @Param        id path string true "ID чата (UUID)" format(uuid)
+// @Success      204 "Чат удалён"
+// @Failure      400 {object} httperrors.ErrorResponse
+// @Failure      401 {object} httperrors.ErrorResponse
+// @Failure      403 {object} httperrors.ErrorResponse
+// @Failure      404 {object} httperrors.ErrorResponse
+// @Failure      500 {object} httperrors.ErrorResponse
+// @Router       /chats/{id} [delete]
 func (d *ChatDeliveryHttpImpl) HandleDeleteChat(w http.ResponseWriter, r *http.Request) {
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {

@@ -12,6 +12,19 @@ import (
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
 )
 
+// HandleGetPublicProfile godoc
+// @Summary Публичный профиль пользователя
+// @Description Возвращает публичные данные профиля по ID пользователя без почты и телефона
+// @Tags profile
+// @Produce json
+// @Security SessionCookie
+// @Param id path string true "ID пользователя (UUID)" format(uuid)
+// @Success 200 {object} PublicProfileResponse
+// @Failure 400 {object} httperrors.ErrorResponse
+// @Failure 401 {object} httperrors.ErrorResponse
+// @Failure 404 {object} httperrors.ErrorResponse
+// @Failure 500 {object} httperrors.ErrorResponse
+// @Router /users/{id} [get]
 func (d *ProfileDeliveryHttpImpl) HandleGetPublicProfile(w http.ResponseWriter, r *http.Request) {
 	if _, ok := middleware.UserIDFromContext(r.Context()); !ok {
 		httperrors.WriteError(w, httperrors.NewUnauthorized("Authorization required"))

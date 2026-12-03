@@ -13,6 +13,21 @@ import (
 	"github.com/google/uuid"
 )
 
+// HandleGetListMessages godoc
+// @Summary      Сообщения чата
+// @Description  Возвращает сообщения чата с пагинацией по ID предыдущего сообщения
+// @Tags         chats
+// @Produce      json
+// @Security     SessionCookie
+// @Param        id path string true "ID чата (UUID)" format(uuid)
+// @Param        limit query int false "Число сообщений (1-50)" default(20)
+// @Param        before query string false "ID сообщения для пагинации (UUID)" format(uuid)
+// @Success      200 {object} ListMessagesResponse
+// @Failure      400 {object} httperrors.ErrorResponse
+// @Failure      401 {object} httperrors.ErrorResponse
+// @Failure      404 {object} httperrors.ErrorResponse
+// @Failure      500 {object} httperrors.ErrorResponse
+// @Router       /chats/{id}/messages [get]
 func (d *ChatDeliveryHttpImpl) HandleGetListMessages(w http.ResponseWriter, r *http.Request) {
 	d.handleMessagePage(w, r, false)
 }
@@ -139,6 +154,21 @@ func parseSearch(w http.ResponseWriter, value string) (string, bool) {
 	return value, true
 }
 
+// HandleCreateMessage godoc
+// @Summary      Создать сообщение
+// @Description  Отправляет текст или стикер в чат и возвращает созданное сообщение
+// @Tags         chats
+// @Accept       json
+// @Produce      json
+// @Security     SessionCookie
+// @Param        id path string true "ID чата (UUID)" format(uuid)
+// @Param        request body CreateMessageRequest true "Данные сообщения"
+// @Success      201 {object} MessageResponse
+// @Failure      400 {object} httperrors.ErrorResponse
+// @Failure      401 {object} httperrors.ErrorResponse
+// @Failure      404 {object} httperrors.ErrorResponse
+// @Failure      500 {object} httperrors.ErrorResponse
+// @Router       /chats/{id}/messages [post]
 func (d *ChatDeliveryHttpImpl) HandleCreateMessage(w http.ResponseWriter, r *http.Request, req *CreateMessageRequest) *httperrors.HTTPError {
 
 	userID, ok := middleware.UserIDFromContext(r.Context())
@@ -175,6 +205,22 @@ func (d *ChatDeliveryHttpImpl) HandleCreateMessage(w http.ResponseWriter, r *htt
 	return nil
 }
 
+// HandleUpdateMessage godoc
+// @Summary      Редактировать сообщение
+// @Description  Изменяет текст сообщения, доступного только его автору
+// @Tags         chats
+// @Accept       json
+// @Produce      json
+// @Security     SessionCookie
+// @Param        id path string true "ID чата" format(uuid)
+// @Param        message_id path string true "ID сообщения" format(uuid)
+// @Param        request body UpdateMessageRequest true "Новый текст сообщения"
+// @Success      200 {object} MessageResponse
+// @Failure      400 {object} httperrors.ErrorResponse
+// @Failure      401 {object} httperrors.ErrorResponse
+// @Failure      403 {object} httperrors.ErrorResponse
+// @Failure      404 {object} httperrors.ErrorResponse
+// @Router       /chats/{id}/messages/{message_id} [patch]
 func (d *ChatDeliveryHttpImpl) HandleUpdateMessage(w http.ResponseWriter, r *http.Request, req *UpdateMessageRequest) *httperrors.HTTPError {
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {
@@ -203,6 +249,21 @@ func (d *ChatDeliveryHttpImpl) HandleUpdateMessage(w http.ResponseWriter, r *htt
 	return nil
 }
 
+// HandleDeleteMessage godoc
+// @Summary      Удалить сообщение
+// @Description  Удаляет сообщение только у текущего пользователя либо у всех участников
+// @Tags         chats
+// @Produce      json
+// @Security     SessionCookie
+// @Param        id path string true "ID чата" format(uuid)
+// @Param        message_id path string true "ID сообщения" format(uuid)
+// @Param        scope query string true "Область удаления" Enums(me, everyone)
+// @Success      200 {object} MessageResponse
+// @Failure      400 {object} httperrors.ErrorResponse
+// @Failure      401 {object} httperrors.ErrorResponse
+// @Failure      403 {object} httperrors.ErrorResponse
+// @Failure      404 {object} httperrors.ErrorResponse
+// @Router       /chats/{id}/messages/{message_id} [delete]
 func (d *ChatDeliveryHttpImpl) HandleDeleteMessage(w http.ResponseWriter, r *http.Request) {
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {

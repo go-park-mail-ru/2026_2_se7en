@@ -26,6 +26,21 @@ func NewUsersDeliveryHttpImpl(usersUsecase UsersUsecase, baseLog *slog.Logger) *
 	}
 }
 
+// HandleGetUsersList godoc
+// @Summary Поиск пользователей по никнейму
+// @Description Ищет активных пользователей; текущий пользователь исключается
+// @Tags users
+// @Produce json
+// @Security SessionCookie
+// @Param q query string true "Часть никнейма"
+// @Param limit query int false "Размер страницы (1-50)" default(20)
+// @Param offset query int false "Смещение страницы" default(0)
+// @Success 200 {object} UsersListResponse
+// @Failure 400 {object} httperrors.ErrorResponse
+// @Failure 401 {object} httperrors.ErrorResponse
+// @Failure 500 {object} httperrors.ErrorResponse
+// @Failure 503 {object} httperrors.ErrorResponse
+// @Router /users [get]
 func (d *UsersDeliveryHttpImpl) HandleGetUsersList(w http.ResponseWriter, r *http.Request) {
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {

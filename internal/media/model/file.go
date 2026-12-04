@@ -19,6 +19,11 @@ type File struct {
 	UpdatedAt time.Time
 }
 
+type AvatarContent struct {
+	Type    string
+	Content []byte
+}
+
 type FileUpload struct {
 	Reader      io.Reader
 	Filename    string

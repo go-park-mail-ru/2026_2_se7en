@@ -70,6 +70,34 @@ func (d *FileDeliveryGrpcImpl) UploadAvatar(ctx context.Context, request *mediav
 	}, nil
 }
 
+func (d *FileDeliveryGrpcImpl) GetAvatarContent(ctx context.Context, request *mediav1.GetAvatarContentRequest) (*mediav1.GetAvatarContentResponse, error) {
+	if request == nil {
+		return nil, status.Error(codes.InvalidArgument, "request is required")
+	}
+
+	id, err := uuid.Parse(request.GetFileId())
+	if err != nil || id == uuid.Nil {
+		return nil, status.Error(codes.InvalidArgument, "file_id must be a UUID")
+	}
+
+	content, err := d.files.GetAvatarContent(ctx, id)
+	if err != nil {
+		if errors.Is(err, models.ErrFileNotFound) {
+			return nil, status.Error(codes.NotFound, "avatar not found")
+		}
+		if errors.Is(err, models.ErrInvalidFile) || errors.Is(err, models.ErrFileTooLarge) {
+			return nil, status.Error(codes.FailedPrecondition, "stored avatar is invalid")
+		}
+		d.log.ErrorContext(ctx, "GetAvatarContent failed", logger.Error(err))
+		return nil, grpcerrors.ToStatus(err, "could not get avatar content")
+	}
+
+	return &mediav1.GetAvatarContentResponse{
+		ContentType: content.Type,
+		Content:     content.Content,
+	}, nil
+}
+
 func (d *FileDeliveryGrpcImpl) GetFiles(ctx context.Context, request *mediav1.BatchGetFilesRequest) (*mediav1.BatchGetFilesResponse, error) {
 	if request == nil {
 		return nil, status.Error(codes.InvalidArgument, "request is required")

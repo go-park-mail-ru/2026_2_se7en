@@ -233,6 +233,10 @@ func (c testFileClient) UploadAvatar(_ context.Context, upload *models.FileUploa
 	return &models.File{ID: uuid.New(), URL: "/uploads/avatars/avatar.png", Filename: "avatar.png", Type: upload.ContentType}, nil
 }
 
+func (testFileClient) GetAvatarContent(context.Context, uuid.UUID) (*models.AvatarContent, error) {
+	return nil, nil
+}
+
 func (testFileClient) GetFiles(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]*models.File, error) {
 	files := make(map[uuid.UUID]*models.File, len(ids))
 	for _, id := range ids {

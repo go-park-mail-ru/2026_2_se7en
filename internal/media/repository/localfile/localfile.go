@@ -106,6 +106,43 @@ func (r *LocalFileRepositoryImpl) Size(ctx context.Context, url string) (int64, 
 	return info.Size(), nil
 }
 
+func (r *LocalFileRepositoryImpl) Read(ctx context.Context, url string) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	filename, err := r.resolve(url)
+	if err != nil {
+		return nil, err
+	}
+
+	file, err := os.Open(filename)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+
+	info, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, models.ErrInvalidFile
+	}
+	if info.Size() > models.MaxAvatarSize {
+		return nil, models.ErrFileTooLarge
+	}
+
+	content, err := io.ReadAll(io.LimitReader(&contextReader{ctx: ctx, reader: file}, models.MaxAvatarSize+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(content)) > models.MaxAvatarSize {
+		return nil, models.ErrFileTooLarge
+	}
+	return content, nil
+}
+
 func (r *LocalFileRepositoryImpl) Remove(ctx context.Context, url string) error {
 	if err := ctx.Err(); err != nil {
 		return err

@@ -105,6 +105,26 @@ func (c *FileClientImpl) GetFiles(ctx context.Context, ids []uuid.UUID) (map[uui
 	return result, nil
 }
 
+func (c *FileClientImpl) GetAvatarContent(ctx context.Context, id uuid.UUID) (*models.AvatarContent, error) {
+	callCtx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+
+	response, err := c.client.GetAvatarContent(
+		callCtx,
+		&mediav1.GetAvatarContentRequest{FileId: id.String()},
+		grpc.MaxCallRecvMsgSize(6*1024*1024),
+	)
+	if err != nil {
+		c.log.ErrorContext(ctx, "GetAvatarContent failed", logger.Error(err))
+		return nil, err
+	}
+	if response == nil || len(response.GetContent()) == 0 || len(response.GetContent()) > maxAvatarSize {
+		return nil, errors.New("file service returned invalid avatar content")
+	}
+
+	return &models.AvatarContent{Type: response.GetContentType(), Content: response.GetContent()}, nil
+}
+
 func (c *FileClientImpl) DeleteFile(ctx context.Context, id uuid.UUID) error {
 	callCtx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()

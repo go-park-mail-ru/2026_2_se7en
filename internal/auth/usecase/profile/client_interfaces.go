@@ -9,6 +9,7 @@ import (
 
 type FileClient interface {
 	UploadAvatar(ctx context.Context, upload *models.FileUpload) (*models.File, error)
+	GetAvatarContent(ctx context.Context, id uuid.UUID) (*models.AvatarContent, error)
 	GetFiles(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]*models.File, error)
 	DeleteFile(ctx context.Context, id uuid.UUID) error
 }

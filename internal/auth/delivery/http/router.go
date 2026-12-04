@@ -44,6 +44,7 @@ func RegisterRoutes(mux *http.ServeMux, deps RouterDependencies) {
 
 	mux.Handle("GET /users", deps.AuthMiddleware(http.HandlerFunc(deps.Users.HandleGetUsersList)))
 	mux.Handle("GET /users/{id}", deps.AuthMiddleware(http.HandlerFunc(deps.Profile.HandleGetPublicProfile)))
+	mux.Handle("GET /users/{id}/avatar", deps.AuthMiddleware(http.HandlerFunc(deps.Profile.HandleGetUserAvatar)))
 	mux.Handle("GET /profile", deps.AuthMiddleware(http.HandlerFunc(deps.Profile.HandleGetProfile)))
 	mux.Handle("PATCH /profile", deps.AuthMiddleware(httpjson.NewJSONDecoder(deps.Profile.HandleUpdateProfile, deps.Logger)))
 	mux.Handle("PUT /profile/avatar", deps.AuthMiddleware(http.HandlerFunc(deps.Profile.HandleUploadAvatar)))

@@ -24,6 +24,7 @@ func RegisterRoutes(mux *http.ServeMux, deps RouterDependencies) {
 	mux.Handle("GET /messages/search", deps.AuthMiddleware(http.HandlerFunc(deps.Chat.HandleSearchMessages)))
 	mux.Handle("GET /chats", deps.AuthMiddleware(http.HandlerFunc(deps.Chat.HandleGetListUserChats)))
 	mux.Handle("GET /chats/{id}", deps.AuthMiddleware(http.HandlerFunc(deps.Chat.HandleGetChatDetail)))
+	mux.Handle("GET /chats/{id}/avatar", deps.AuthMiddleware(http.HandlerFunc(deps.Chat.HandleGetChatAvatar)))
 	mux.Handle("POST /chats/dialogs", deps.AuthMiddleware(httpjson.NewJSONDecoder(deps.Chat.HandleCreateDialog, deps.Logger)))
 	mux.Handle("POST /chats/channels", deps.AuthMiddleware(httpjson.NewJSONDecoder(deps.Chat.HandleCreateChannel, deps.Logger)))
 	mux.Handle("GET /chats/{id}/preview", deps.AuthMiddleware(http.HandlerFunc(deps.Chat.HandlePreviewChannel)))

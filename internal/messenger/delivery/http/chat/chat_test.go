@@ -690,6 +690,10 @@ func (m *mockChatUsecase) GetChatDetail(context.Context, uuid.UUID, uuid.UUID) (
 	return m.detail, m.err
 }
 
+func (m *mockChatUsecase) GetChatAvatarContent(context.Context, uuid.UUID, uuid.UUID) (*models.AvatarContent, error) {
+	return nil, m.err
+}
+
 func (m *mockChatUsecase) CreateDialog(context.Context, uuid.UUID, uuid.UUID) (*models.ChatDetail, models.DialogStatus, error) {
 	m.called = true
 	return m.detail, m.dialogStatus, m.err

@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/avatarurl"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
 	usecaseprofile "github.com/go-park-mail-ru/2026_2_se7en/internal/auth/usecase/profile"
 	httpavatar "github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/avatar"
@@ -12,6 +13,7 @@ import (
 	httpjson "github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/json"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/middleware"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
+	"github.com/google/uuid"
 )
 
 type ProfileDeliveryHttpImpl struct {
@@ -121,9 +123,9 @@ func (d *ProfileDeliveryHttpImpl) HandleUploadAvatar(w http.ResponseWriter, r *h
 		return
 	}
 
-	httpjson.WriteJSON(
-		w,
-		http.StatusOK,
-		AvatarResponse{IconURL: file.URL},
-	)
+	var avatarID *uuid.UUID
+	if file != nil {
+		avatarID = &file.ID
+	}
+	httpjson.WriteJSON(w, http.StatusOK, AvatarResponse{IconURL: avatarurl.ForUser(userID, avatarID)})
 }

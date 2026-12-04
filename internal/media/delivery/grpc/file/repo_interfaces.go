@@ -12,6 +12,7 @@ type AvatarUsecase interface {
 }
 
 type FileUsecase interface {
+	GetAvatarContent(ctx context.Context, id uuid.UUID) (*models.AvatarContent, error)
 	GetFiles(ctx context.Context, ids []uuid.UUID) ([]*models.File, error)
 	DeleteFile(ctx context.Context, id uuid.UUID) (bool, error)
 }

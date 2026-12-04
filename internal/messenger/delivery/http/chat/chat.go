@@ -300,6 +300,8 @@ func mapChatError(err error) *httperrors.HTTPError {
 		return httperrors.NewGatewayTimeout("Dependent service timed out", err)
 	case status.Code(err) == codes.InvalidArgument:
 		return httperrors.NewBadRequest("Invalid request", nil)
+	case status.Code(err) == codes.NotFound:
+		return httperrors.NewNotFound("Resource not found")
 	case errors.Is(err, errInvalidChatLimit):
 		return httperrors.NewBadRequest("Invalid limit", []httperrors.ErrorDetail{{Field: "limit", Reason: "Limit must be >= 1"}})
 	case errors.Is(err, errInvalidChatType):

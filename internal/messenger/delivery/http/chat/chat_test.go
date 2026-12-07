@@ -133,7 +133,7 @@ func TestChatDelivery_UpdateGroupBroadcastsOnlyOnSuccess(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			uc := &mockChatUsecase{
-				detail: &models.ChatDetail{Chat: &models.Chat{ID: chatID, Name: name, Type: "group"}},
+				detail: &models.ChatDetail{Chat: &models.Chat{ID: chatID, Name: name, Type: "group"}, NameChanged: true},
 				err:    tc.usecaseErr,
 			}
 			broadcaster := &mockBroadcaster{}
@@ -145,8 +145,13 @@ func TestChatDelivery_UpdateGroupBroadcastsOnlyOnSuccess(t *testing.T) {
 			if rec.Code != tc.wantStatus || broadcaster.chatCalled != tc.wantPublish {
 				t.Fatalf("status = %d, broadcast = %t, want status = %d, broadcast = %t", rec.Code, broadcaster.chatCalled, tc.wantStatus, tc.wantPublish)
 			}
-			if tc.wantPublish && (broadcaster.chatID != chatID || broadcaster.event.Type != models.EventChatUpdated || broadcaster.event.Payload.(map[string]any)["chat_id"] != chatID) {
-				t.Fatalf("unexpected event: %+v", broadcaster.event)
+			if tc.wantPublish {
+				payload := broadcaster.event.Payload.(map[string]any)
+				if broadcaster.chatID != chatID || broadcaster.event.Type != models.EventChatUpdated ||
+					payload["chat_id"] != chatID || payload["actor_id"] != userID ||
+					payload["change"] != "rename" || payload["name"] != name {
+					t.Fatalf("unexpected event: %+v", broadcaster.event)
+				}
 			}
 		})
 	}
@@ -218,7 +223,8 @@ func TestChatDelivery_LeaveGroupRemovesCurrentUser(t *testing.T) {
 	removed := false
 	for _, event := range broadcaster.events {
 		if event.Type == models.EventMemberRemoved {
-			removed = true
+			payload := event.Payload.(map[string]any)
+			removed = payload["actor_id"] == userID && payload["user_id"] == userID
 		}
 	}
 	if !broadcaster.revokeCalled || !broadcaster.chatCalled || !broadcaster.userCalled || !removed {
@@ -334,6 +340,13 @@ func TestChatDelivery_UpdateRoleAndRemoveMember(t *testing.T) {
 		newTestChatDeliveryHttpImpl(uc, b).HandleRemoveMember(rec, req)
 		if rec.Code != http.StatusNoContent || !uc.called || uc.targetID != memberID || !b.revokeCalled {
 			t.Fatalf("status=%d uc=%+v broadcaster=%+v", rec.Code, uc, b)
+		}
+		if len(b.events) == 0 || b.events[0].Type != models.EventMemberRemoved {
+			t.Fatalf("member removal events = %+v", b.events)
+		}
+		payload := b.events[0].Payload.(map[string]any)
+		if payload["actor_id"] != userID || payload["user_id"] != memberID {
+			t.Fatalf("member removal payload = %+v", payload)
 		}
 	})
 }

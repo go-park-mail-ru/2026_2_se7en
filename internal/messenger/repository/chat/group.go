@@ -117,16 +117,28 @@ func (r *ChatRepositoryImpl) UpdateGroup(ctx context.Context, userID, chatID uui
 		return nil, models.ErrChatPermissionDenied
 	}
 	const updateGroup = `
-		update chat
-		set is_public = coalesce($5, is_public), name = coalesce($2, name),
+		with previous as (
+			select id, name, description, is_public
+			from chat
+			where id = $1
+			for update
+		)
+		update chat c
+		set is_public = coalesce($5, c.is_public), name = coalesce($2, c.name),
 			description = case
 				when $3 then $4
-				else description
+				else c.description
 			end,
 			updated_at = now()
-		where id = $1
+		from previous
+		where c.id = previous.id
+		returning c.name is distinct from previous.name,
+			c.description is distinct from previous.description
+			or c.is_public is distinct from previous.is_public
 	`
-	if _, err := tx.Exec(ctx, updateGroup, chatID, name, setDescription, description, public); err != nil {
+	var nameChanged, settingsChanged bool
+	err = tx.QueryRow(ctx, updateGroup, chatID, name, setDescription, description, public).Scan(&nameChanged, &settingsChanged)
+	if err != nil {
 		return nil, apperrors.WrapDatabase(err)
 	}
 
@@ -134,6 +146,8 @@ func (r *ChatRepositoryImpl) UpdateGroup(ctx context.Context, userID, chatID uui
 	if err != nil {
 		return nil, err
 	}
+	detail.NameChanged = nameChanged
+	detail.SettingsChanged = settingsChanged
 
 	if err := tx.Commit(ctx); err != nil {
 		return nil, apperrors.WrapDatabase(err)
@@ -455,8 +469,12 @@ func (r *ChatRepositoryImpl) RemoveMember(ctx context.Context, userID, chatID, t
 			and user_id = $2
 			and deleted_at is null
 	`
-	if _, err := tx.Exec(ctx, removeMember, chatID, targetID); err != nil {
+	removed, err := tx.Exec(ctx, removeMember, chatID, targetID)
+	if err != nil {
 		return apperrors.WrapDatabase(err)
+	}
+	if removed.RowsAffected() == 0 {
+		return models.ErrChatMemberNotFound
 	}
 
 	const updateCount = `

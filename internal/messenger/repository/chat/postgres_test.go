@@ -107,8 +107,12 @@ func TestPostgresGroupMembershipAndPermissions(t *testing.T) {
 
 	name, description := "Release planning", "Preparation and follow-up"
 	detail, err = repo.UpdateGroup(ctx, admin, id, &name, &description, true, nil)
-	if err != nil || detail.Chat.Name != name || detail.Chat.Description == nil || *detail.Chat.Description != description {
+	if err != nil || !detail.NameChanged || !detail.SettingsChanged || detail.Chat.Name != name || detail.Chat.Description == nil || *detail.Chat.Description != description {
 		t.Fatalf("updated group = %+v, error %v", detail, err)
+	}
+	detail, err = repo.UpdateGroup(ctx, admin, id, &name, &description, true, nil)
+	if err != nil || detail.NameChanged || detail.SettingsChanged {
+		t.Fatalf("unchanged group = %+v, error %v", detail, err)
 	}
 	visibility := true
 	_, err = repo.UpdateGroup(ctx, owner, id, nil, nil, false, &visibility)

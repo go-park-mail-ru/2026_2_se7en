@@ -121,7 +121,12 @@ services:
     ports:
       - "9093:9093"
     volumes:
-      - ./deploy/monitoring/alertmanager:/etc/config:ro
+      - type: bind
+        source: ${ALERTMANAGER_CONFIG_FILE:-./deploy/monitoring/alertmanager/alertmanager.yml}
+        target: /etc/config/alertmanager.yml
+        read_only: true
+        bind:
+          create_host_path: false
     command: --config.file=/etc/config/alertmanager.yml
     depends_on:
       - prometheus

@@ -7,6 +7,3 @@ route:
 
 receivers:
   - name: default
-    webhook_configs:
-      - url: 'http://alertmanager-bot:8080/alert'
-        send_resolved: true

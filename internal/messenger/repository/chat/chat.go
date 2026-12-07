@@ -175,6 +175,10 @@ const sqlListUserChats = `
 			where member.id is not null
 				and m.chat_id = c.id
 				and m.deleted_at is null
+				and not exists (
+					select 1 from message_hidden_for_user hidden
+					where hidden.user_id = $1 and hidden.message_id = m.id
+				)
 			order by m.created_at desc, m.id desc
 			limit 1
 		) last_message on true

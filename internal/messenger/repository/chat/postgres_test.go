@@ -253,6 +253,19 @@ func TestPostgresDialogMessageLifecycle(t *testing.T) {
 		}
 	}
 
+	items, err = repo.GetListUserChats(ctx, alice, 10, "dialog", nil, uuid.Nil, "", nil)
+	if err != nil || len(items) != 1 || items[0].UnreadCount != 1 {
+		t.Fatalf("chat with unread reply = %+v, error %v", items, err)
+	}
+	_, changed, err = repo.DeleteMessage(ctx, alice, id, reply.ID, models.MessageDeleteScopeMe)
+	if err != nil || !changed {
+		t.Fatalf("hide unread reply for Alice = %v, error %v", changed, err)
+	}
+	items, err = repo.GetListUserChats(ctx, alice, 10, "dialog", nil, uuid.Nil, "", nil)
+	if err != nil || len(items) != 1 || items[0].LastMessage != nil || items[0].UnreadCount != 0 {
+		t.Fatalf("chat after hiding unread reply = %+v, error %v", items, err)
+	}
+
 	requireChatError(t, repo.HideDialog(ctx, bob, id), nil)
 	_, err = repo.GetChat(ctx, bob, id)
 	requireChatError(t, err, models.ErrChatNotFound)

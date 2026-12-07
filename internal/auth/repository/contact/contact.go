@@ -54,8 +54,7 @@ func (r *ContactRepositoryImpl) GetContactsList(ctx context.Context, userID uuid
 			AND (
 				$4 = ''
 				OR p.nickname ILIKE '%' || $4 || '%'
-				OR p.first_name ILIKE '%' || $4 || '%'
-				OR COALESCE(p.last_name, '') ILIKE '%' || $4 || '%'
+				OR concat_ws(' ', p.first_name, p.last_name) ILIKE '%' || $4 || '%'
 				OR COALESCE(uc.pseudonym, '') ILIKE '%' || $4 || '%'
 			)
 		ORDER BY p.first_name ASC

@@ -455,8 +455,12 @@ func (r *ChatRepositoryImpl) RemoveMember(ctx context.Context, userID, chatID, t
 			and user_id = $2
 			and deleted_at is null
 	`
-	if _, err := tx.Exec(ctx, removeMember, chatID, targetID); err != nil {
+	removed, err := tx.Exec(ctx, removeMember, chatID, targetID)
+	if err != nil {
 		return apperrors.WrapDatabase(err)
+	}
+	if removed.RowsAffected() == 0 {
+		return models.ErrChatMemberNotFound
 	}
 
 	const updateCount = `

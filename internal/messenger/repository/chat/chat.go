@@ -142,13 +142,13 @@ const sqlListUserChats = `
 				where member.id is not null
 					and unread.chat_id = c.id
 					and unread.deleted_at is null
+					and not exists (
+						select 1 from message_hidden_for_user hidden
+						where hidden.user_id = $1 and hidden.message_id = unread.id
+					)
 					and case when c.type = 'channel' then
 						(member.channel_read_at is null or
 							(unread.created_at, unread.id) > (member.channel_read_at, member.channel_read_id))
-						and not exists (
-							select 1 from message_hidden_for_user hidden
-							where hidden.user_id = $1 and hidden.message_id = unread.id
-						)
 					else not unread.is_read end
 					and unread.user_id <> $1
 			) as unread_count,
@@ -175,6 +175,10 @@ const sqlListUserChats = `
 			where member.id is not null
 				and m.chat_id = c.id
 				and m.deleted_at is null
+				and not exists (
+					select 1 from message_hidden_for_user hidden
+					where hidden.user_id = $1 and hidden.message_id = m.id
+				)
 			order by m.created_at desc, m.id desc
 			limit 1
 		) last_message on true

@@ -117,28 +117,16 @@ func (r *ChatRepositoryImpl) UpdateGroup(ctx context.Context, userID, chatID uui
 		return nil, models.ErrChatPermissionDenied
 	}
 	const updateGroup = `
-		with previous as (
-			select id, name, description, is_public
-			from chat
-			where id = $1
-			for update
-		)
-		update chat c
-		set is_public = coalesce($5, c.is_public), name = coalesce($2, c.name),
+		update chat
+		set is_public = coalesce($5, is_public), name = coalesce($2, name),
 			description = case
 				when $3 then $4
-				else c.description
+				else description
 			end,
 			updated_at = now()
-		from previous
-		where c.id = previous.id
-		returning c.name is distinct from previous.name,
-			c.description is distinct from previous.description
-			or c.is_public is distinct from previous.is_public
+		where id = $1
 	`
-	var nameChanged, settingsChanged bool
-	err = tx.QueryRow(ctx, updateGroup, chatID, name, setDescription, description, public).Scan(&nameChanged, &settingsChanged)
-	if err != nil {
+	if _, err := tx.Exec(ctx, updateGroup, chatID, name, setDescription, description, public); err != nil {
 		return nil, apperrors.WrapDatabase(err)
 	}
 
@@ -146,8 +134,6 @@ func (r *ChatRepositoryImpl) UpdateGroup(ctx context.Context, userID, chatID uui
 	if err != nil {
 		return nil, err
 	}
-	detail.NameChanged = nameChanged
-	detail.SettingsChanged = settingsChanged
 
 	if err := tx.Commit(ctx); err != nil {
 		return nil, apperrors.WrapDatabase(err)

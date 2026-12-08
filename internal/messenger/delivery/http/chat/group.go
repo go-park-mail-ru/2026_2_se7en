@@ -97,16 +97,9 @@ func (d *ChatDeliveryHttpImpl) HandleUpdateGroup(w http.ResponseWriter, r *http.
 		return mapChatError(usecaseErr)
 	}
 
-	payload := map[string]any{"chat_id": chatID, "actor_id": userID}
-	if result.NameChanged {
-		payload["change"] = "rename"
-		payload["name"] = result.Chat.Name
-	} else if result.SettingsChanged {
-		payload["change"] = "settings"
-	}
 	d.broadcaster.BroadcastToChat(chatID, models.Event{
 		Type:    models.EventChatUpdated,
-		Payload: payload,
+		Payload: map[string]any{"chat_id": chatID},
 	})
 	d.broadcastChatActivity(r.Context(), chatID)
 	httpjson.WriteJSON(w, http.StatusOK, ChatDetailToResponse(result))
@@ -153,10 +146,7 @@ func (d *ChatDeliveryHttpImpl) HandleUploadGroupAvatar(w http.ResponseWriter, r 
 		httperrors.WriteError(w, mapChatError(err))
 		return
 	}
-	d.broadcaster.BroadcastToChat(chatID, models.Event{
-		Type:    models.EventChatUpdated,
-		Payload: map[string]any{"chat_id": chatID, "actor_id": userID, "change": "avatar"},
-	})
+	d.broadcaster.BroadcastToChat(chatID, models.Event{Type: models.EventChatUpdated, Payload: map[string]any{"chat_id": chatID}})
 	d.broadcastChatActivity(r.Context(), chatID)
 	httpjson.WriteJSON(w, http.StatusOK, ChatDetailToResponse(detail))
 }
@@ -253,9 +243,8 @@ func (d *ChatDeliveryHttpImpl) HandleAddMember(w http.ResponseWriter, r *http.Re
 	event := models.Event{
 		Type: models.EventMemberAdded,
 		Payload: map[string]any{
-			"chat_id":  chatID,
-			"actor_id": userID,
-			"member":   memberResponse,
+			"chat_id": chatID,
+			"member":  memberResponse,
 		},
 	}
 
@@ -312,10 +301,9 @@ func (d *ChatDeliveryHttpImpl) HandleUpdateMemberRole(w http.ResponseWriter, r *
 	d.broadcaster.BroadcastToChat(chatID, models.Event{
 		Type: models.EventMemberUpdated,
 		Payload: map[string]any{
-			"chat_id":  chatID,
-			"actor_id": userID,
-			"user_id":  targetID,
-			"role":     result.Role,
+			"chat_id": chatID,
+			"user_id": targetID,
+			"role":    result.Role,
 		},
 	})
 	d.broadcastChatActivity(r.Context(), chatID)
@@ -371,7 +359,7 @@ func (d *ChatDeliveryHttpImpl) HandleRemoveMember(w http.ResponseWriter, r *http
 		return
 	}
 
-	d.broadcastMemberRemoved(chatID, targetID, &userID)
+	d.broadcastMemberRemoved(chatID, targetID)
 	d.broadcastChatActivity(r.Context(), chatID)
 	d.broadcaster.BroadcastToUsers([]uuid.UUID{targetID}, models.Event{Type: models.EventChatActivity, Payload: map[string]any{"chat_id": chatID}})
 
@@ -415,28 +403,22 @@ func (d *ChatDeliveryHttpImpl) HandleLeaveGroup(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	d.broadcastMemberRemoved(chatID, userID, nil)
+	d.broadcastMemberRemoved(chatID, userID)
 	d.broadcastChatActivity(r.Context(), chatID)
 	d.broadcaster.BroadcastToUsers([]uuid.UUID{userID}, models.Event{Type: models.EventChatActivity, Payload: map[string]any{"chat_id": chatID}})
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (d *ChatDeliveryHttpImpl) broadcastMemberRemoved(chatID, memberID uuid.UUID, removedBy *uuid.UUID) {
-	actorID := memberID
-	if removedBy != nil {
-		actorID = *removedBy
-	}
-
-	d.broadcaster.RevokeUserFromChat(memberID, chatID)
+func (d *ChatDeliveryHttpImpl) broadcastMemberRemoved(chatID, userID uuid.UUID) {
+	d.broadcaster.RevokeUserFromChat(userID, chatID)
 	event := models.Event{
 		Type: models.EventMemberRemoved,
 		Payload: map[string]any{
-			"chat_id":  chatID,
-			"actor_id": actorID,
-			"user_id":  memberID,
+			"chat_id": chatID,
+			"user_id": userID,
 		},
 	}
 
 	d.broadcaster.BroadcastToChat(chatID, event)
-	d.broadcaster.BroadcastToUser(memberID, event)
+	d.broadcaster.BroadcastToUser(userID, event)
 }

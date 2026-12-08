@@ -57,14 +57,12 @@ type ChatListItem struct {
 }
 
 type ChatDetail struct {
-	IsPublic        bool
-	Chat            *Chat
-	PeerID          *uuid.UUID
-	IconURL         *string
-	IsOnline        *bool
-	Role            string
-	NameChanged     bool
-	SettingsChanged bool
+	IsPublic bool
+	Chat     *Chat
+	PeerID   *uuid.UUID
+	IconURL  *string
+	IsOnline *bool
+	Role     string
 }
 
 type DialogStatus uint8

@@ -1,8 +1,12 @@
 package httperrors
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 type ErrorDetail struct {
@@ -93,6 +97,13 @@ func NewConflictWithCode(code, msg string, details []ErrorDetail) *HTTPError {
 }
 
 func NewInternalError(msg string, err error) *HTTPError {
+	var pgErr *pgconn.PgError
+	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &pgErr) && pgErr.Code == "57014") {
+		return NewGatewayTimeout("Database operation timed out", err)
+	}
+	if errors.As(err, &pgErr) && pgErr.Code == "55P03" {
+		return NewServiceUnavailable("Database is busy; retry later", err)
+	}
 	return &HTTPError{
 		Code:    "INTERNAL_ERROR",
 		Message: msg,

@@ -2,8 +2,11 @@ package httperrors
 
 import (
 	"errors"
+	"fmt"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 func TestHTTPErrorHelpers(t *testing.T) {
@@ -28,5 +31,17 @@ func TestHTTPErrorHelpers(t *testing.T) {
 	WriteError(response, items[0])
 	if response.Code != items[0].Status || response.Header().Get("Content-Type") != "application/json" {
 		t.Fatalf("unexpected response: %d %q", response.Code, response.Header().Get("Content-Type"))
+	}
+}
+
+func TestDatabaseTimeoutMapping(t *testing.T) {
+	for _, item := range []struct {
+		code   string
+		status int
+	}{{"57014", 504}, {"55P03", 503}} {
+		wrapped := fmt.Errorf("repository: %w", &pgconn.PgError{Code: item.code})
+		if got := NewInternalError("failed", wrapped); got.Status != item.status {
+			t.Fatalf("SQLSTATE %s: got %d", item.code, got.Status)
+		}
 	}
 }

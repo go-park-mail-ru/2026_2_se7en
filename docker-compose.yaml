@@ -3,11 +3,16 @@ services:
     image: postgres:17
     environment:
       POSTGRES_USER: auth
-      POSTGRES_PASSWORD: ${AUTH_DB_PASSWORD:-dev-auth}
+      POSTGRES_PASSWORD: ${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD}
+      APP_DB_PASSWORD: ${AUTH_APP_DB_PASSWORD:?Set AUTH_APP_DB_PASSWORD}
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
       POSTGRES_DB: auth
     volumes:
       - auth-db-data:/var/lib/postgresql/data
       - ./migrations/auth/001_init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
+      - ./deploy/postgres:/etc/se7en/postgres:ro
+      - ./deploy/postgres/bootstrap.sql:/docker-entrypoint-initdb.d/010_roles.sql:ro
+    command: ["postgres", "-c", "config_file=/etc/se7en/postgres/postgresql.conf"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U auth -d auth"]
       interval: 5s
@@ -18,11 +23,16 @@ services:
     image: postgres:17
     environment:
       POSTGRES_USER: messenger
-      POSTGRES_PASSWORD: ${MESSENGER_DB_PASSWORD:-dev-messenger}
+      POSTGRES_PASSWORD: ${MESSENGER_DB_PASSWORD:?Set MESSENGER_DB_PASSWORD}
+      APP_DB_PASSWORD: ${MESSENGER_APP_DB_PASSWORD:?Set MESSENGER_APP_DB_PASSWORD}
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
       POSTGRES_DB: messenger
     volumes:
       - messenger-db-data:/var/lib/postgresql/data
       - ./migrations/messenger/001_init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
+      - ./deploy/postgres:/etc/se7en/postgres:ro
+      - ./deploy/postgres/bootstrap.sql:/docker-entrypoint-initdb.d/010_roles.sql:ro
+    command: ["postgres", "-c", "config_file=/etc/se7en/postgres/postgresql.conf"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U messenger -d messenger"]
       interval: 5s
@@ -33,11 +43,16 @@ services:
     image: postgres:17
     environment:
       POSTGRES_USER: media
-      POSTGRES_PASSWORD: ${MEDIA_DB_PASSWORD:-dev-media}
+      POSTGRES_PASSWORD: ${MEDIA_DB_PASSWORD:?Set MEDIA_DB_PASSWORD}
+      APP_DB_PASSWORD: ${MEDIA_APP_DB_PASSWORD:?Set MEDIA_APP_DB_PASSWORD}
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
       POSTGRES_DB: media
     volumes:
       - media-db-data:/var/lib/postgresql/data
       - ./migrations/media/001_init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
+      - ./deploy/postgres:/etc/se7en/postgres:ro
+      - ./deploy/postgres/bootstrap.sql:/docker-entrypoint-initdb.d/010_roles.sql:ro
+    command: ["postgres", "-c", "config_file=/etc/se7en/postgres/postgresql.conf"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U media -d media"]
       interval: 5s
@@ -54,7 +69,7 @@ services:
       AUTH_GRPC_ADDR: ":9090"
       MESSENGER_GRPC_TARGET: "messenger:9090"
       MEDIA_GRPC_TARGET: "media:9090"
-      DATABASE_URL: "postgres://auth:${AUTH_DB_PASSWORD:-dev-auth}@auth-db:5432/auth?sslmode=disable"
+      DATABASE_URL: "postgres://auth_app:${AUTH_APP_DB_PASSWORD:?Set AUTH_APP_DB_PASSWORD}@auth-db:5432/auth?sslmode=disable&application_name=auth"
       CSRF_SECRET: ${CSRF_SECRET:?Set CSRF_SECRET}
       ORIGINS: ${ORIGINS:-http://localhost:3000}
     depends_on:
@@ -71,7 +86,7 @@ services:
       MESSENGER_GRPC_ADDR: ":9090"
       AUTH_GRPC_TARGET: "auth:9090"
       MEDIA_GRPC_TARGET: "media:9090"
-      DATABASE_URL: "postgres://messenger:${MESSENGER_DB_PASSWORD:-dev-messenger}@messenger-db:5432/messenger?sslmode=disable"
+      DATABASE_URL: "postgres://messenger_app:${MESSENGER_APP_DB_PASSWORD:?Set MESSENGER_APP_DB_PASSWORD}@messenger-db:5432/messenger?sslmode=disable&application_name=messenger"
       CSRF_SECRET: ${CSRF_SECRET:?Set CSRF_SECRET}
       ORIGINS: ${ORIGINS:-http://localhost:3000}
     depends_on:
@@ -86,7 +101,7 @@ services:
     environment:
       ADDR: ":8080"
       MEDIA_GRPC_ADDR: ":9090"
-      DATABASE_URL: "postgres://media:${MEDIA_DB_PASSWORD:-dev-media}@media-db:5432/media?sslmode=disable"
+      DATABASE_URL: "postgres://media_app:${MEDIA_APP_DB_PASSWORD:?Set MEDIA_APP_DB_PASSWORD}@media-db:5432/media?sslmode=disable&application_name=media"
     volumes:
       - media-uploads:/app/uploads
     depends_on:
@@ -96,7 +111,7 @@ services:
   gateway:
     image: nginx:1.27-alpine
     ports:
-      - "8080:80"
+      - "127.0.0.1:8080:80"
     volumes:
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
@@ -107,7 +122,7 @@ services:
   prometheus:
     image: prom/prometheus:v2.53.0
     ports:
-      - "9091:9090"
+      - "127.0.0.1:9091:9090"
     volumes:
       - ./deploy/monitoring/prometheus:/etc/config:ro
     command: --config.file=/etc/config/prometheus.yml
@@ -119,7 +134,7 @@ services:
   alertmanager:
     image: prom/alertmanager:v0.27.0
     ports:
-      - "9093:9093"
+      - "127.0.0.1:9093:9093"
     volumes:
       - type: bind
         source: ${ALERTMANAGER_CONFIG_FILE:-./deploy/monitoring/alertmanager/alertmanager.yml}
@@ -134,10 +149,10 @@ services:
   grafana:
     image: grafana/grafana:11.2.0
     ports:
-      - "3001:3000"
+      - "127.0.0.1:3001:3000"
     environment:
       GF_SECURITY_ADMIN_USER: admin
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD}
     volumes:
       - ./deploy/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./deploy/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
@@ -148,7 +163,7 @@ services:
   node-exporter:
     image: prom/node-exporter:v1.8.2
     ports:
-      - "9100:9100"
+      - "127.0.0.1:9100:9100"
     volumes:
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro
@@ -159,14 +174,38 @@ services:
       - --path.rootfs=/rootfs
 
   cadvisor:
+    profiles: ["cadvisor"]
     image: gcr.io/cadvisor/cadvisor:v0.49.1
     ports:
-      - "8082:8080"
+      - "127.0.0.1:8082:8080"
     volumes:
       - /:/rootfs:ro
       - /var/run:/var/run:ro
       - /sys:/sys:ro
       - /var/lib/docker/:/var/lib/docker:ro
+
+  pgbadger:
+    profiles: ["tools"]
+    build: ./deploy/pgbadger
+    volumes:
+      - auth-db-data:/logs/auth:ro
+      - messenger-db-data:/logs/messenger:ro
+      - media-db-data:/logs/media:ro
+      - ./docs/db-admin/reports:/reports
+
+  pool-check:
+    profiles: ["tools"]
+    build:
+      context: .
+      target: build
+      args:
+        SERVICE: auth
+    environment:
+      HW3_POSTGRES_DSN: "postgres://auth_app:${AUTH_APP_DB_PASSWORD:?Set AUTH_APP_DB_PASSWORD}@auth-db:5432/auth?sslmode=disable&application_name=pool-check"
+    command: ["go", "test", "-v", "./internal/infrastructure/postgres"]
+    depends_on:
+      auth-db:
+        condition: service_healthy
 
 volumes:
   auth-db-data:

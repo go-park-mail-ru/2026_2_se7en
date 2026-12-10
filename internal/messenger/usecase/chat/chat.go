@@ -165,6 +165,17 @@ func (uc *ChatUsecaseImpl) GetChatDetail(ctx context.Context, userID, chatID uui
 	return detail, nil
 }
 
+func (uc *ChatUsecaseImpl) GetChatAvatarContent(ctx context.Context, userID, chatID uuid.UUID) (*models.AvatarContent, error) {
+	detail, err := uc.repo.GetChat(ctx, userID, chatID)
+	if err != nil {
+		return nil, err
+	}
+	if detail == nil || detail.Chat == nil || detail.Chat.IconID == nil {
+		return nil, nil
+	}
+	return uc.fileClient.GetAvatarContent(ctx, *detail.Chat.IconID)
+}
+
 func applyDialogProfile(chat *models.Chat, iconURL **string, profile *models.MemberProfile) {
 	if chat == nil {
 		return

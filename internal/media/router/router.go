@@ -35,7 +35,7 @@ func New(db *postgres.DB, uploadDir string, log *slog.Logger) (http.Handler, *gr
 	)
 	mediav1.RegisterFileServiceServer(grpcServer, grpcfile.NewFileDeliveryGrpcImpl(avatarUsecase, fileUsecase, log))
 	mux := http.NewServeMux()
-	mediahttp.RegisterRoutes(mux, uploadDir)
+	mediahttp.RegisterRoutes(mux)
 	mux.Handle("/metrics", metrics.Handler())
 	handler := httpmiddleware.RequestIDMiddleware(httpmiddleware.AccessLogMiddleware(metrics.HTTPMiddleware(mux), log))
 	return handler, grpcServer

@@ -1,10 +1,16 @@
 package contact
 
 import (
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/avatarurl"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
 )
 
 func ContactToResponse(c models.Contact) ContactResponse {
+	var iconURL *string
+	if c.Profile.AvatarURL != nil {
+		url := avatarurl.ForUser(c.ContactUserID, c.Profile.IconID)
+		iconURL = &url
+	}
 	return ContactResponse{
 		UserID:        c.UserID,
 		ContactUserID: c.ContactUserID,
@@ -13,7 +19,7 @@ func ContactToResponse(c models.Contact) ContactResponse {
 		FirstName:     c.Profile.FirstName,
 		LastName:      c.Profile.LastName,
 		IconID:        c.Profile.IconID,
-		IconURL:       c.Profile.AvatarURL,
+		IconURL:       iconURL,
 		IsOnline:      c.IsOnline,
 		CreatedAt:     c.CreatedAt,
 		UpdatedAt:     c.UpdatedAt,

@@ -16,6 +16,7 @@ type FileRepository interface {
 
 type FileStorageRepository interface {
 	Save(ctx context.Context, upload *models.FileUpload, folder string, extension string) (url string, filename string, size int64, err error)
+	Read(ctx context.Context, url string) ([]byte, error)
 	Size(ctx context.Context, url string) (int64, error)
 	Remove(ctx context.Context, url string) error
 }

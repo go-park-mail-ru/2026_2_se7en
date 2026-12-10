@@ -151,6 +151,53 @@ func (d *ChatDeliveryHttpImpl) HandleUploadGroupAvatar(w http.ResponseWriter, r 
 	httpjson.WriteJSON(w, http.StatusOK, ChatDetailToResponse(detail))
 }
 
+// HandleGetChatAvatar godoc
+// @Summary Аватар чата
+// @Description Возвращает аватар чата пользователю, которому доступен этот чат
+// @Tags chats
+// @Produce image/jpeg
+// @Produce image/png
+// @Produce image/webp
+// @Security SessionCookie
+// @Param id path string true "ID чата (UUID)" format(uuid)
+// @Success 200 {file} binary
+// @Failure 400 {object} httperrors.ErrorResponse
+// @Failure 401 {object} httperrors.ErrorResponse
+// @Failure 403 {object} httperrors.ErrorResponse
+// @Failure 404 {object} httperrors.ErrorResponse
+// @Failure 500 {object} httperrors.ErrorResponse
+// @Router /chats/{id}/avatar [get]
+func (d *ChatDeliveryHttpImpl) HandleGetChatAvatar(w http.ResponseWriter, r *http.Request) {
+	userID, ok := middleware.UserIDFromContext(r.Context())
+	if !ok {
+		httperrors.WriteError(w, httperrors.NewUnauthorized("Authorization required"))
+		return
+	}
+	chatID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil || chatID == uuid.Nil {
+		httperrors.WriteError(w, httperrors.NewBadRequest("Invalid id", nil))
+		return
+	}
+
+	content, err := d.chatUsecase.GetChatAvatarContent(r.Context(), userID, chatID)
+	if err != nil {
+		httperrors.WriteError(w, mapChatError(err))
+		return
+	}
+	if content == nil || len(content.Content) == 0 {
+		httperrors.WriteError(w, httperrors.NewNotFound("Avatar not found"))
+		return
+	}
+
+	w.Header().Set("Content-Type", content.Type)
+	w.Header().Set("Cache-Control", "private, max-age=3600, immutable")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(http.StatusOK)
+	if _, err := w.Write(content.Content); err != nil {
+		d.log.WarnContext(r.Context(), "HandleGetChatAvatar write failed", logger.Error(err))
+	}
+}
+
 // HandleGetListMembers godoc
 // @Summary      Участники чата
 // @Description  Возвращает активных участников чата с ролями, профилями и статусом онлайн

@@ -8,6 +8,7 @@ import "google/protobuf/timestamp.proto";
 
 service FileService {
   rpc UploadAvatar(UploadAvatarRequest) returns (UploadAvatarResponse);
+  rpc GetAvatarContent(GetAvatarContentRequest) returns (GetAvatarContentResponse);
   rpc GetFiles(BatchGetFilesRequest) returns (BatchGetFilesResponse);
   rpc DeleteFile(DeleteFileRequest) returns (DeleteFileResponse);
 }
@@ -20,6 +21,15 @@ message UploadAvatarRequest {
 
 message UploadAvatarResponse {
   FileMetadata file = 1;
+}
+
+message GetAvatarContentRequest {
+  string file_id = 1;
+}
+
+message GetAvatarContentResponse {
+  string content_type = 1;
+  bytes content = 2;
 }
 
 message BatchGetFilesRequest {

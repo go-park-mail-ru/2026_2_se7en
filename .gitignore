@@ -1,5 +1,6 @@
 .DS_Store
 .env
+/.dev-certs/
 *.exe
 test*
 coverage.out

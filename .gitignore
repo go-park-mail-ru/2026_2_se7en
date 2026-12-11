@@ -8,3 +8,7 @@ cookies.txt
 cookie.txt
 
 /deploy/monitoring/alertmanager/alertmanager.local.yml
+
+.env.hw3
+/docs/db-admin/reports/
+__pycache__/

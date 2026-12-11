@@ -1,0 +1,1 @@
+GRANT SELECT, INSERT, DELETE ON file TO media_app;

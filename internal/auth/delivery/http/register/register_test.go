@@ -1,6 +1,7 @@
 package register
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"log/slog"
@@ -10,15 +11,19 @@ import (
 
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/cookie"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/httperrors"
+	httpjson "github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/json"
 	"github.com/google/uuid"
 )
 
 type mockRegisterUsecase struct {
+	calls  int
 	result *models.UserWithSession
 	err    error
 }
 
 func (m *mockRegisterUsecase) Register(ctx context.Context, user *models.User, password string) (*models.UserWithSession, error) {
+	m.calls++
 	return m.result, m.err
 }
 
@@ -116,5 +121,34 @@ func TestRegisterDelivery_EmailConflict(t *testing.T) {
 
 	if appErr == nil || appErr.Status != http.StatusConflict {
 		t.Errorf("expected status 409, got %d", rec.Code)
+	}
+}
+
+func TestRegisterRejectsInvalidPhoneBeforeUsecase(t *testing.T) {
+	for _, phone := range []string{"+12", "123456789", "+1234567890123456", "+12345x7890"} {
+		t.Run(phone, func(t *testing.T) {
+			uc := &mockRegisterUsecase{}
+			delivery := NewRegisterDeliveryHttpImpl(uc, slog.Default())
+			body, err := json.Marshal(RegisterRequest{Email: "phone@example.com", Password: "password123", Nickname: "phoneuser", FirstName: "Test", PhoneNumber: &phone})
+			if err != nil {
+				t.Fatal(err)
+			}
+			req := httptest.NewRequest(http.MethodPost, "/auth/register", bytes.NewReader(body))
+			response := httptest.NewRecorder()
+			httpjson.NewJSONDecoder(delivery.HandleRegister, slog.Default()).ServeHTTP(response, req)
+			if response.Code != http.StatusBadRequest {
+				t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+			}
+			var result httperrors.ErrorResponse
+			if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+				t.Fatal(err)
+			}
+			if len(result.Details) != 1 || result.Details[0].Field != "phone_number" {
+				t.Fatalf("details=%+v", result.Details)
+			}
+			if uc.calls != 0 {
+				t.Fatal("invalid phone reached usecase")
+			}
+		})
 	}
 }

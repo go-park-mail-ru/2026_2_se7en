@@ -1,0 +1,11 @@
+.git
+.env
+.env.*
+!.env.example
+coverage.out
+uploads
+cookies.txt
+cookie.txt
+docs/db-admin/reports
+.DS_Store
+__pycache__

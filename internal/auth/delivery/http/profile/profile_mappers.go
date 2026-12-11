@@ -3,6 +3,7 @@ package profile
 import (
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/httperrors"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/validation"
@@ -43,6 +44,9 @@ func ToPublicProfileResponse(user *models.User, prof *models.Profile) PublicProf
 
 func (r *UpdateProfileRequest) IsValid() []httperrors.ErrorDetail {
 	var details []httperrors.ErrorDetail
+	if r.Bio != nil && utf8.RuneCountInString(*r.Bio) > 1000 {
+		details = append(details, httperrors.ErrorDetail{Field: "bio", Reason: "too_long"})
+	}
 	if r.Email != nil {
 		e := strings.ToLower(strings.TrimSpace(*r.Email))
 		r.Email = &e

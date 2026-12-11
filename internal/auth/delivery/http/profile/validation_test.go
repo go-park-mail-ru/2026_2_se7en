@@ -1,6 +1,9 @@
 package profile
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestUpdateProfileRequestValidationAndNormalization(t *testing.T) {
 	email, phone, first, last := "  TEST@example.com ", "  +79991234567  ", " Alice ", " Smith "
@@ -18,5 +21,16 @@ func TestUpdateProfileRequestReturnsFieldErrors(t *testing.T) {
 	req := &UpdateProfileRequest{Email: &email, Nickname: &nickname, FirstName: &first, PhoneNumber: &phone}
 	if details := req.IsValid(); len(details) < 4 {
 		t.Fatalf("details = %+v, want validation errors", details)
+	}
+}
+
+func TestUpdateProfileBioLimit(t *testing.T) {
+	bio := strings.Repeat("я", 1000)
+	if details := (&UpdateProfileRequest{Bio: &bio}).IsValid(); len(details) != 0 {
+		t.Fatal(details)
+	}
+	bio += "я"
+	if details := (&UpdateProfileRequest{Bio: &bio}).IsValid(); len(details) != 1 || details[0].Field != "bio" {
+		t.Fatal(details)
 	}
 }

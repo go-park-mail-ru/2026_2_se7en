@@ -34,12 +34,14 @@ sh scripts/db/compose.sh up -d --build auth-db messenger-db media-db auth messen
 
 | БД | Таблицы | Права и назначение |
 |---|---|---|
-| auth | app_user, session | SELECT, INSERT, UPDATE, DELETE — аккаунты и сессии |
+| auth | app_user | SELECT, INSERT, UPDATE — аккаунты |
+| auth | session | SELECT, INSERT, UPDATE, DELETE — сессии |
 | auth | profile | SELECT, INSERT, UPDATE — профили |
 | auth | user_contact | SELECT, INSERT, DELETE — контакты |
 | messenger | chat_role | SELECT — справочник |
 | messenger | chat, user_in_chat, message | SELECT, INSERT, UPDATE — создание, правки и логическое удаление |
-| messenger | message_edit, message_hidden_for_user, message_view | SELECT, INSERT — история, скрытие и просмотры |
+| messenger | message_edit | INSERT — запись истории правок |
+| messenger | message_hidden_for_user, message_view | SELECT, INSERT — скрытие и просмотры |
 | media | file | SELECT, INSERT, DELETE — метаданные файлов |
 
 Менять схему и выполнять TRUNCATE эти роли не могут. Последовательности не нужны: ID — UUID.
@@ -51,6 +53,8 @@ sh scripts/db/compose.sh up -d --build auth-db messenger-db media-db auth messen
 Драйвер использует prepared statements. Пользовательский ввод не подставляется
 в имена таблиц, столбцов или сортировку. Экранировать кавычки вручную не нужно.
 HTTP-обработчики дополнительно проверяют типы, длины, диапазоны и допустимые значения.
+Телефон проверяется одинаково в Go и PostgreSQL: 10–15 цифр, необязательный `+`,
+первая цифра может быть от 0 до 9. Например, `+12` даёт HTTP 400 с полем phone_number.
 
 ## Настройки
 
@@ -113,11 +117,31 @@ sh scripts/db/report.sh
 ```
 
 `pool-check` занимает весь пул и проверяет ожидание свободного соединения.
-`verify.py` выводит роли, настройки и их источник, pending_restart, правила HBA,
-pg_stat_activity и pg_stat_statements. Затем проверяет отказ CREATE TABLE,
+`verify.py` выводит роли, настройки и их источник, pending_restart, правила HBA
+и pg_stat_statements. `observe.py` снимает pg_stat_activity во время HTTP-нагрузки. Затем проверяет отказ CREATE TABLE,
 оба таймаута, ошибки и медленный запрос в логах, ввод с кавычками и SQL-подобные
 строки через HTTP. Проверки работают на учебных данных. При запуске сервисы
 пишут в лог current_user из своего соединения с БД.
+
+
+Выдержка из `verify.py` после применения REVOKE:
+
+```text
+ current_user  | statement_timeout | lock_timeout
+ auth_app      | 1s                | 250ms
+ messenger_app | 1s                | 250ms
+ media_app     | 1s                | 250ms
+
+auth: expected rejection: permission denied
+auth: expected rejection: statement timeout
+auth: expected rejection: lock timeout
+```
+
+CREATE TABLE запрещён, pg_sleep(2) прерван по statement_timeout,
+ожидание advisory lock во второй сессии — по lock_timeout. Те же проверки прошли
+для messenger и media. У всех трёх ролей административные флаги false, членства
+в других ролях нет. Проверки DELETE app_user и SELECT message_edit также дали
+permission denied, а регистрация и редактирование сообщений прошли.
 
 `report.sh` запускает pgBadger и сохраняет отчёты по логам каждой БД
 в `docs/db-admin/reports/{auth,messenger,media}.html`.
@@ -137,8 +161,16 @@ Prometheus: http://localhost:9091. Запускаются вместе со ст
 | Входящий / исходящий трафик | Там же, NET I/O | Накопленные байты, сравнить до/после нагрузки |
 | HTTP / gRPC RPS | Grafana, Services Overview | Запросы / вызовы в секунду |
 
+В одном терминале запустить нагрузку:
+
 ```sh
 python3 scripts/db/load.py
+```
+
+В другом снять показатели до запуска нагрузки и повторить во время неё:
+
+```sh
+sh scripts/db/monitor.sh --no-stream
 python3 scripts/db/observe.py
 ```
 
@@ -146,5 +178,39 @@ python3 scripts/db/observe.py
 терминале и графики Grafana: будут видны изменения CPU, памяти, трафика и RPS.
 Prometheus собирает данные раз в 10 с, поэтому RPS появляется после двух опросов.
 
-При локальной проверке прошли тесты пула и HTTP, сработали оба таймаута,
-получены логи, планы и отчёты. Нагрузка: 7008 основных HTTP-операций плюс аватары без ошибок.
+### Снимки под нагрузкой
+
+11 декабря: до нагрузки — 11:21:10, во время — 11:21:48 (МСК).
+Второй снимок сделан через 35 секунд после запуска load.py, до его завершения.
+
+| Контейнер | CPU до → во время, % ядра | RAM до → во время, MiB | NET до, вход / выход | NET во время, вход / выход |
+|---|---|---|---|---|
+| auth | 0.08% → 10.45% | 16.16 → 21.89 | 411kB / 492kB | 9.53MB / 10.4MB |
+| auth-db | 0.01% → 10.96% | 58.52 → 60.63 | 256kB / 216kB | 2.44MB / 4.39MB |
+| messenger | 0.00% → 6.58% | 29.64 → 33.95 | 35.3kB / 66.5kB | 4.22MB / 5.02MB |
+| messenger-db | 0.03% → 7.35% | 35.49 → 45.8 | 23.4kB / 14.2kB | 1.32MB / 977kB |
+| media | 0.00% → 4.22% | 28.55 → 34.77 | 13.7kB / 32.4kB | 2.4MB / 2.53MB |
+| media-db | 0.03% → 6.06% | 34.27 → 38.3 | 7.77kB / 4.85kB | 725kB / 1.55MB |
+
+NET — накопленные счётчики, между снимками контейнеры не перезапускались.
+RPS — серверная метрика Prometheus, rate за минуту:
+
+| Сервис | HTTP RPS до → во время | gRPC вызовов/с до → во время |
+|---|---|---|
+| auth | 0.00 → 38.71 | 0.00 → 34.60 |
+| messenger | 0.00 → 34.63 | 0.00 → 17.69 |
+| media | 0.00 → 0.92 | 0.00 → 35.82 |
+
+Вывод pg_stat_activity из того же снимка во время HTTP-нагрузки:
+
+```text
+application_name | state | count
+auth | idle | 10
+messenger | idle | 4
+media | idle | 4
+```
+
+Считаются только соединения рабочих ролей. В этот момент запросы уже успели
+завершиться, поэтому соединения idle; HTTP-нагрузка продолжалась. Лимит 10
+соединений на сервис не превышен. Прогон завершился без ошибок: 7472
+основных HTTP-операций плюс загрузки и чтения аватаров.

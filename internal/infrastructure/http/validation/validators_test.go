@@ -43,3 +43,21 @@ func TestValidators(t *testing.T) {
 }
 
 func ptr(s string) *string { return &s }
+
+func TestPhoneNumberBoundaries(t *testing.T) {
+	for _, phone := range []string{"0123456789", "+0123456789", "123456789012345", "+123456789012345"} {
+		t.Run(phone, func(t *testing.T) {
+			if detail := ValidatePhoneNumber(&phone); detail != nil {
+				t.Fatal(detail)
+			}
+		})
+	}
+	for _, phone := range []string{"+12", "123456789", "+123456789", "1234567890123456", "+1234567890123456", "+12345x7890", "+１２３４５６７８９０"} {
+		t.Run(phone, func(t *testing.T) {
+			detail := ValidatePhoneNumber(&phone)
+			if detail == nil || detail.Field != "phone_number" {
+				t.Fatalf("got %#v", detail)
+			}
+		})
+	}
+}

@@ -22,7 +22,7 @@ const (
 )
 
 var (
-	phoneNumberRegex = regexp.MustCompile(`^\+?[1-9]\d{1,14}$`)
+	phoneNumberRegex = regexp.MustCompile(`^\+?[0-9]{10,15}$`)
 	nicknameRegex    = regexp.MustCompile(`^[a-zA-Z0-9_]+$`)
 )
 

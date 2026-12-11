@@ -40,6 +40,14 @@ def database_checks():
             "from pg_roles where rolname=current_user; "
             "select pg_get_userbyid(roleid) as inherited_role from pg_auth_members "
             "where member=(select oid from pg_roles where rolname=current_user);")
+        if service == 'auth':
+            privileges = sql(service, "select has_table_privilege(current_user, 'app_user', 'DELETE') as can_delete_user", admin=False)
+            assert ' f' in privileges.stdout, privileges.stdout
+            sql(service, 'delete from app_user where false', expected='permission denied')
+        if service == 'messenger':
+            privileges = sql(service, "select has_table_privilege(current_user, 'message_edit', 'SELECT') as can_read_edits", admin=False)
+            assert ' f' in privileges.stdout, privileges.stdout
+            sql(service, 'select * from message_edit limit 0', expected='permission denied')
         sql(service, 'create table public.hw3_forbidden(id int)', expected='permission denied')
         sql(service, 'select pg_sleep(2)', expected='statement timeout')
         sql(service, 'select 1/0', expected='division by zero')
@@ -106,6 +114,22 @@ def upload_avatar(client):
 
 
 def application_checks():
+    for phone in ['+12', '123456789', '+1234567890123456', '+12345x7890']:
+        response = Client().request('POST', '/auth/register', {
+            'email': 'invalid_phone@example.com', 'password': 'Hw3LocalTest!42',
+            'nickname': 'invalidphone', 'first_name': 'Phone', 'phone_number': phone
+        }, expected=400)
+        assert any(detail['field'] == 'phone_number' for detail in response['details'])
+        print(f'Invalid phone {phone}: HTTP 400, field=phone_number')
+    for length, prefix in [(10, '0'), (15, '1')]:
+        tag = uuid.uuid4().hex[:10]
+        phone = '+' + prefix + str(uuid.uuid4().int).zfill(40)[-(length - 1):]
+        registered = Client().request('POST', '/auth/register', {
+            'email': f'phone_{tag}@example.com', 'password': 'Hw3LocalTest!42',
+            'nickname': f'phone_{tag}', 'first_name': 'Phone', 'phone_number': phone
+        }, expected=201)
+        assert registered['phone_number'] == phone
+        print(f'Valid phone: {length} digits, first={prefix}: HTTP 201')
     clients = [Client(), Client()]
     users = []
     for client in clients:
@@ -132,7 +156,8 @@ def application_checks():
         assert message['content'] == text
         messages = client.request('GET', f'/chats/{chat_id}/messages')['items']
         assert any(item['id'] == message['id'] and item['content'] == text for item in messages)
-        print('HTTP message round-trip:', repr(text))
+        client.request('PATCH', f"/chats/{chat_id}/messages/{message['id']}", {'content': text + ' edited'})
+        print('HTTP message create/read/edit:', repr(text))
     upload_avatar(client)
     print('Avatar upload/read via auth -> media gRPC: OK')
     print('\nParallel HTTP reads: 12 workers, 240 requests')

@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"mime"
 	"net"
 	netmail "net/mail"
 	"net/smtp"
@@ -38,6 +39,17 @@ func FromEnv() (*Sender, error) {
 }
 
 func (s *Sender) SendCode(ctx context.Context, to, code string) error {
+	body := fmt.Sprintf("Код подтверждения регистрации в Связи: %s\r\n\r\nКод действует 10 минут. Если вы не регистрировались, проигнорируйте это письмо.\r\n", code)
+	return s.send(ctx, to, "Registration confirmation - Svyaz", body)
+}
+
+func (s *Sender) SendLoginNotification(ctx context.Context, to string, signedInAt time.Time) error {
+	moscowTime := signedInAt.In(time.FixedZone("MSK", 3*60*60))
+	body := fmt.Sprintf("Выполнен вход в ваш аккаунт в Связи.\r\n\r\nДата и время входа: %s (МСК).\r\n\r\nЕсли это были не вы, смените пароль в настройках аккаунта.\r\n", moscowTime.Format("02.01.2006 15:04:05"))
+	return s.send(ctx, to, "Новый вход в аккаунт — Связь", body)
+}
+
+func (s *Sender) send(ctx context.Context, to, subject, body string) error {
 	if s == nil || s.Host == "" {
 		return errors.New("SMTP_HOST is not configured")
 	}
@@ -91,7 +103,7 @@ func (s *Sender) SendCode(ctx context.Context, to, code string) error {
 	if err != nil {
 		return err
 	}
-	message := fmt.Sprintf("From: %s\r\nTo: %s\r\nSubject: Registration confirmation - Svyaz\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\nКод подтверждения регистрации в Связи: %s\r\n\r\nКод действует 10 минут. Если вы не регистрировались, проигнорируйте это письмо.\r\n", s.From, to, code)
+	message := fmt.Sprintf("From: %s\r\nTo: %s\r\nSubject: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n%s", s.From, to, mime.QEncoding.Encode("UTF-8", subject), body)
 	if _, err = writer.Write([]byte(message)); err != nil {
 		return err
 	}

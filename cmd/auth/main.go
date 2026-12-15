@@ -16,6 +16,7 @@ import (
 	grpcmiddleware "github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/grpc/middleware"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/csrf"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
+	smtpMail "github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/mail"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/postgres"
 	"github.com/joho/godotenv"
 	"google.golang.org/grpc"
@@ -79,7 +80,11 @@ func run() error {
 	}
 	defer messengerConnection.Close()
 
-	handler, grpcServer := router.New(db, mediaConnection, messengerConnection, cfg.Origins, csrfTokens, log)
+	mailSender, err := smtpMail.FromEnv()
+	if err != nil {
+		return fmt.Errorf("load SMTP configuration: %w", err)
+	}
+	handler, grpcServer := router.New(db, mediaConnection, messengerConnection, cfg.Origins, csrfTokens, log, mailSender)
 	httpServer := &http.Server{
 		Addr:         cfg.Addr,
 		Handler:      handler,

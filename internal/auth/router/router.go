@@ -17,6 +17,7 @@ import (
 	usersdelivery "github.com/go-park-mail-ru/2026_2_se7en/internal/auth/delivery/http/users"
 	contactrepo "github.com/go-park-mail-ru/2026_2_se7en/internal/auth/repository/contact"
 	profilerepo "github.com/go-park-mail-ru/2026_2_se7en/internal/auth/repository/profile"
+	registrationrepo "github.com/go-park-mail-ru/2026_2_se7en/internal/auth/repository/registration"
 	sessionrepo "github.com/go-park-mail-ru/2026_2_se7en/internal/auth/repository/session"
 	usersrepo "github.com/go-park-mail-ru/2026_2_se7en/internal/auth/repository/users"
 	authusecase "github.com/go-park-mail-ru/2026_2_se7en/internal/auth/usecase/auth"
@@ -27,15 +28,15 @@ import (
 	usersusecase "github.com/go-park-mail-ru/2026_2_se7en/internal/auth/usecase/users"
 	grpcmiddleware "github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/grpc/middleware"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/csrf"
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/metrics"
 	httpmiddleware "github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/middleware"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/metrics"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/postgres"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/tx"
 	authv1 "github.com/go-park-mail-ru/2026_2_se7en/proto/auth/v1"
 	"google.golang.org/grpc"
 )
 
-func New(db *postgres.DB, mediaConnection, messengerConnection *grpc.ClientConn, origins []string, csrfTokens *csrf.HashToken, log *slog.Logger) (http.Handler, *grpc.Server) {
+func New(db *postgres.DB, mediaConnection, messengerConnection *grpc.ClientConn, origins []string, csrfTokens *csrf.HashToken, log *slog.Logger, mailSender registerusecase.MailSender) (http.Handler, *grpc.Server) {
 	metrics := metrics.New("auth")
 
 	profileRepository := profilerepo.NewProfileRepository(db.Pool(), log)
@@ -47,7 +48,7 @@ func New(db *postgres.DB, mediaConnection, messengerConnection *grpc.ClientConn,
 	fileClient := fileclient.NewFileClient(mediaConnection, log)
 	wsClient := wsclient.NewWSClient(messengerConnection, log)
 	authUC := authusecase.NewAuthUsecase(usersRepository, profileRepository, sessionRepository, log)
-	registerUC := registerusecase.NewRegisterUsecase(usersRepository, profileRepository, log)
+	registerUC := registerusecase.NewRegisterUsecase(usersRepository, profileRepository, registrationrepo.New(db.Pool()), mailSender)
 	profileUC := profileusecase.NewProfileUsecase(transactionManager, usersRepository, profileRepository, fileClient, log)
 	contactUC := contactusecase.NewContactUsecase(contactRepository, profileRepository, fileClient, wsClient, log)
 	usersUC := usersusecase.NewUsersUsecase(usersRepository, fileClient, wsClient, log)
@@ -63,7 +64,7 @@ func New(db *postgres.DB, mediaConnection, messengerConnection *grpc.ClientConn,
 		CSRFToken:      csrfProtection.Token,
 		Logger:         log,
 		Auth:           authdelivery.NewAuthDeliveryHttpImpl(authUC, wsClient, log),
-		Register:       registerdelivery.NewRegisterDeliveryHttpImpl(registerUC, log),
+		Register:       registerdelivery.NewRegisterDeliveryHttpImpl(registerUC),
 		Contact:        contactdelivery.NewContactDeliveryHttpImpl(contactUC, log),
 		Profile:        profiledelivery.NewProfileDeliveryHttpImpl(profileUC, log),
 		Users:          usersdelivery.NewUsersDeliveryHttpImpl(usersUC, log),

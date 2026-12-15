@@ -3,7 +3,7 @@ package register
 import (
 	"context"
 	"encoding/json"
-	"log/slog"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -14,107 +14,101 @@ import (
 )
 
 type mockRegisterUsecase struct {
-	result *models.UserWithSession
-	err    error
+	result    *models.UserWithSession
+	challenge *models.RegistrationChallenge
+	err       error
 }
 
-func (m *mockRegisterUsecase) Register(ctx context.Context, user *models.User, password string) (*models.UserWithSession, error) {
+func (m *mockRegisterUsecase) Begin(context.Context, *models.User, string) (*models.RegistrationChallenge, error) {
+	return m.challenge, m.err
+}
+func (m *mockRegisterUsecase) Resend(context.Context, uuid.UUID) (*models.RegistrationChallenge, error) {
+	return m.challenge, m.err
+}
+func (m *mockRegisterUsecase) Verify(context.Context, uuid.UUID, string) (*models.UserWithSession, error) {
 	return m.result, m.err
 }
 
-func TestRegisterDelivery_Success(t *testing.T) {
-	mockUC := &mockRegisterUsecase{
-		result: &models.UserWithSession{
-			User: &models.User{
-				ID:    uuid.New(),
-				Email: "test@example.com",
-				Profile: &models.Profile{
-					ID:        uuid.New(),
-					Nickname:  "testnick",
-					FirstName: "Test",
-				},
-			},
-			SessionID: uuid.New(),
-		},
-	}
-
-	delivery := NewRegisterDeliveryHttpImpl(mockUC, slog.Default())
-
-	reqData := &RegisterRequest{
-		Email:     "test@example.com",
-		Password:  "password123",
-		Nickname:  "testnick",
-		FirstName: "Test",
-	}
-
-	req := httptest.NewRequest(http.MethodPost, "/auth/register", nil)
+func TestRegisterStartsWithoutSession(t *testing.T) {
+	uc := &mockRegisterUsecase{challenge: &models.RegistrationChallenge{RegistrationID: uuid.New(), Email: "test@example.com"}}
+	delivery := NewRegisterDeliveryHttpImpl(uc)
 	rec := httptest.NewRecorder()
-
-	appErr := delivery.HandleRegister(rec, req, reqData)
-
-	if appErr != nil {
-		t.Fatalf("expected no error, got %v", appErr)
+	if err := delivery.HandleRegister(rec, httptest.NewRequest("POST", "/auth/register", nil), &RegisterRequest{}); err != nil {
+		t.Fatal(err)
 	}
-	if rec.Code != http.StatusCreated {
-		t.Errorf("expected status 201, got %d. Body: %s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusAccepted || len(rec.Result().Cookies()) != 0 {
+		t.Fatal("registration must not create a session")
 	}
-
-	cookies := rec.Result().Cookies()
-	if len(cookies) == 0 || cookies[0].Name != cookie.SessionCookieName {
-		t.Errorf("expected session cookie to be set")
-	}
-
-	var resp RegisterResponse
-	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
-		t.Fatalf("failed to unmarshal response: %v", err)
-	}
-	if resp.Email != "test@example.com" {
-		t.Errorf("expected email in response, got %s", resp.Email)
+	var challenge models.RegistrationChallenge
+	if err := json.Unmarshal(rec.Body.Bytes(), &challenge); err != nil || challenge.RegistrationID != uc.challenge.RegistrationID {
+		t.Fatal("missing challenge")
 	}
 }
-
-func TestRegisterDelivery_Validation(t *testing.T) {
-	tests := []struct {
-		name string
-		req  *RegisterRequest
-	}{
-		{
-			name: "short password",
-			req:  &RegisterRequest{Email: "test@example.com", Password: "123", Nickname: "testnick", FirstName: "Test"},
-		},
-		{
-			name: "invalid nickname",
-			req:  &RegisterRequest{Email: "test@example.com", Password: "password123", Nickname: "ab", FirstName: "Test"},
-		},
+func TestVerifySetsSession(t *testing.T) {
+	uc := &mockRegisterUsecase{result: &models.UserWithSession{User: &models.User{ID: uuid.New(), Email: "test@example.com", Profile: &models.Profile{Nickname: "testnick"}}, SessionID: uuid.New()}}
+	delivery := NewRegisterDeliveryHttpImpl(uc)
+	rec := httptest.NewRecorder()
+	if err := delivery.HandleVerify(rec, httptest.NewRequest("POST", "/auth/register/verify", nil), &VerifyRequest{}); err != nil {
+		t.Fatal(err)
 	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			details := tt.req.IsValid()
-			if len(details) == 0 {
-				t.Errorf("expected validation errors, got none")
+	cookies := rec.Result().Cookies()
+	if rec.Code != 201 || len(cookies) != 1 || cookies[0].Name != cookie.SessionCookieName || cookies[0].Value != uc.result.SessionID.String() {
+		t.Fatal("missing session after confirmation")
+	}
+}
+func TestRegistrationErrorsNeverSetSession(t *testing.T) {
+	for _, tc := range []struct {
+		err    error
+		status int
+		code   string
+	}{
+		{models.ErrEmailTaken, 409, "EMAIL_TAKEN"}, {models.ErrNicknameTaken, 409, "NICKNAME_TAKEN"},
+		{models.ErrCodeExpired, 400, "CODE_EXPIRED"}, {models.ErrCodeInvalid, 400, "CODE_INVALID"},
+		{models.ErrCodeAttempts, 400, "CODE_ATTEMPTS_EXHAUSTED"}, {models.ErrRegistrationNotFound, 404, "REGISTRATION_NOT_FOUND"},
+		{models.ErrResendTooSoon, 429, "RESEND_TOO_SOON"}, {models.ErrMailUnavailable, 503, "MAIL_UNAVAILABLE"},
+	} {
+		t.Run(tc.code, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			delivery := NewRegisterDeliveryHttpImpl(&mockRegisterUsecase{err: tc.err})
+			err := delivery.HandleVerify(rec, httptest.NewRequest("POST", "/auth/register/verify", nil), &VerifyRequest{})
+			if err == nil || err.Status != tc.status || err.Code != tc.code || len(rec.Result().Cookies()) != 0 {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if tc.status == 429 && rec.Header().Get("Retry-After") == "" {
+				t.Fatal("missing retry header")
 			}
 		})
 	}
 }
-
-func TestRegisterDelivery_EmailConflict(t *testing.T) {
-	mockUC := &mockRegisterUsecase{err: models.ErrEmailTaken}
-	delivery := NewRegisterDeliveryHttpImpl(mockUC, slog.Default())
-
-	reqData := &RegisterRequest{
-		Email:     "test@example.com",
-		Password:  "password123",
-		Nickname:  "testnick",
-		FirstName: "Test",
+func TestVerificationValidation(t *testing.T) {
+	for _, code := range []string{"", "12345", "1234567", "abcdef", "１２３４５６", "123 56"} {
+		if len((&VerifyRequest{RegistrationID: uuid.New(), Code: code}).IsValid()) == 0 {
+			t.Fatalf("accepted %q", code)
+		}
 	}
+	if len((&VerifyRequest{RegistrationID: uuid.New(), Code: "000012"}).IsValid()) != 0 {
+		t.Fatal("leading zero rejected")
+	}
+	if len((&ChallengeRequest{}).IsValid()) == 0 {
+		t.Fatal("empty registration ID accepted")
+	}
+}
 
-	req := httptest.NewRequest(http.MethodPost, "/auth/register", nil)
-	rec := httptest.NewRecorder()
-
-	appErr := delivery.HandleRegister(rec, req, reqData)
-
-	if appErr == nil || appErr.Status != http.StatusConflict {
-		t.Errorf("expected status 409, got %d", rec.Code)
+func TestVerificationShowsRemainingAttempts(t *testing.T) {
+	for remaining := 4; remaining >= 0; remaining-- {
+		t.Run(fmt.Sprint(remaining), func(t *testing.T) {
+			wantCode := "CODE_INVALID"
+			wantMessage := fmt.Sprintf("Неверный код. Осталось попыток: %d", remaining)
+			if remaining == 0 {
+				wantCode = "CODE_ATTEMPTS_EXHAUSTED"
+				wantMessage = "Попыток не осталось. Запросите новый код"
+			}
+			uc := &mockRegisterUsecase{err: &models.RegistrationCodeError{Remaining: remaining}}
+			delivery := NewRegisterDeliveryHttpImpl(uc)
+			err := delivery.HandleVerify(httptest.NewRecorder(), httptest.NewRequest("POST", "/auth/register/verify", nil), &VerifyRequest{})
+			if err == nil || err.Status != http.StatusBadRequest || err.Code != wantCode || err.Message != wantMessage {
+				t.Fatalf("unexpected verification error: %+v", err)
+			}
+		})
 	}
 }

@@ -62,6 +62,14 @@ func (m *mockChatRepo) GetActiveMemberIDs(context.Context, uuid.UUID) ([]uuid.UU
 	return m.activeIDs, m.err
 }
 
+func (m *mockChatRepo) GetChatNotificationRecipients(context.Context, uuid.UUID) ([]models.ChatNotificationRecipient, error) {
+	return nil, m.err
+}
+
+func (m *mockChatRepo) SetChatMuted(context.Context, uuid.UUID, uuid.UUID, bool) error {
+	return m.err
+}
+
 func (m *mockChatRepo) GetDialogPeerIDs(context.Context, uuid.UUID) ([]uuid.UUID, error) {
 	return nil, m.err
 }

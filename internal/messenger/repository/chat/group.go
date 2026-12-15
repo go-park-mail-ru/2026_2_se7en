@@ -258,8 +258,9 @@ func (r *ChatRepositoryImpl) AddMember(ctx context.Context, userID, chatID, newU
 	}
 
 	return &models.ChatMember{
-		UserID: newUserID,
-		Role:   "member",
+		UserID:   newUserID,
+		Role:     "member",
+		ChatType: chatType,
 	}, nil
 }
 

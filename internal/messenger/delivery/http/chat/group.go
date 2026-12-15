@@ -46,15 +46,17 @@ func (d *ChatDeliveryHttpImpl) HandleCreateGroup(w http.ResponseWriter, r *http.
 		return mapChatError(err)
 	}
 
-	event := models.Event{
+	d.broadcaster.BroadcastToUser(userID, models.Event{
 		Type:    models.EventChatCreated,
 		Payload: map[string]any{"chat_id": result.Chat.ID},
-	}
-
-	d.broadcaster.BroadcastToUser(userID, event)
-	for _, memberID := range req.Members {
-		d.broadcaster.BroadcastToUser(memberID, event)
-	}
+	})
+	d.broadcaster.BroadcastToUsers(req.Members, models.Event{
+		Type: models.EventChatCreated,
+		Payload: map[string]any{
+			"chat_id":    result.Chat.ID,
+			"invited_to": models.ChatTypeGroup,
+		},
+	})
 
 	httpjson.WriteJSON(w, http.StatusCreated, ChatDetailToResponse(result))
 	return nil
@@ -249,7 +251,14 @@ func (d *ChatDeliveryHttpImpl) HandleAddMember(w http.ResponseWriter, r *http.Re
 	}
 
 	d.broadcaster.BroadcastToChat(chatID, event)
-	d.broadcaster.BroadcastToUser(req.UserID, event)
+	d.broadcaster.BroadcastToUser(req.UserID, models.Event{
+		Type: models.EventMemberAdded,
+		Payload: map[string]any{
+			"chat_id":    chatID,
+			"member":     memberResponse,
+			"invited_to": result.ChatType,
+		},
+	})
 	d.broadcastChatActivity(r.Context(), chatID)
 
 	httpjson.WriteJSON(w, http.StatusCreated, memberResponse)

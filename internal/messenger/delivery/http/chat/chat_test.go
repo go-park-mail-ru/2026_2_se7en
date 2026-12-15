@@ -678,6 +678,18 @@ func (m *mockChatUsecase) GetActiveMemberIDs(context.Context, uuid.UUID) ([]uuid
 	return m.activeMemberIDs, m.err
 }
 
+func (m *mockChatUsecase) GetChatNotificationRecipients(context.Context, uuid.UUID) ([]models.ChatNotificationRecipient, error) {
+	recipients := make([]models.ChatNotificationRecipient, 0, len(m.activeMemberIDs))
+	for _, id := range m.activeMemberIDs {
+		recipients = append(recipients, models.ChatNotificationRecipient{UserID: id})
+	}
+	return recipients, m.err
+}
+
+func (m *mockChatUsecase) SetChatMuted(context.Context, uuid.UUID, uuid.UUID, bool) error {
+	return m.err
+}
+
 func (m *mockChatUsecase) GetListUserChats(_ context.Context, _ uuid.UUID, limit int, chatType string, _ *time.Time, _ uuid.UUID, _ string) ([]*models.ChatListItem, error) {
 	m.called = true
 	m.limit = limit

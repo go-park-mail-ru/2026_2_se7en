@@ -138,6 +138,11 @@ func (m *mockChatRepo) UpdateMemberRole(ctx context.Context, userID, chatID, tar
 	return m.member, m.err
 }
 
+func (m *mockChatRepo) TransferCreator(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, bool) error {
+	m.called = true
+	return m.err
+}
+
 func (m *mockChatRepo) RemoveMember(ctx context.Context, userID, chatID, targetID uuid.UUID) error {
 	m.called = true
 	return m.err

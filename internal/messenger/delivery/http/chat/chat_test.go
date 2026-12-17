@@ -747,6 +747,11 @@ func (m *mockChatUsecase) UpdateMemberRole(context.Context, uuid.UUID, uuid.UUID
 	return m.member, m.err
 }
 
+func (m *mockChatUsecase) TransferCreator(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, bool) error {
+	m.called = true
+	return m.err
+}
+
 func (m *mockChatUsecase) RemoveMember(_ context.Context, userID, chatID, targetID uuid.UUID) error {
 	m.called = true
 	m.userID = userID

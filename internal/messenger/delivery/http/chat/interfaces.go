@@ -29,6 +29,7 @@ type ChatUsecase interface {
 	GetListMembers(ctx context.Context, userID, chatID uuid.UUID) ([]models.ChatMember, error)
 	AddMember(ctx context.Context, userID, chatID, newUserID uuid.UUID) (*models.ChatMember, error)
 	UpdateMemberRole(ctx context.Context, userID, chatID, targetID uuid.UUID, role string) (*models.ChatMember, error)
+	TransferCreator(ctx context.Context, userID, chatID, targetID uuid.UUID, leave bool) error
 	RemoveMember(ctx context.Context, userID, chatID, targetID uuid.UUID) error
 
 	SearchMessages(ctx context.Context, userID uuid.UUID, chatID, before *uuid.UUID, limit int, query string) ([]models.Message, error)

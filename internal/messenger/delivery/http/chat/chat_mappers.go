@@ -25,6 +25,7 @@ func ChatItemsToResponse(items []*models.ChatListItem) ListChatsResponse {
 			CreatedAt:    item.Chat.CreatedAt,
 			UpdatedAt:    item.Chat.UpdatedAt,
 			UnreadCount:  item.UnreadCount,
+			IsMuted:      item.IsMuted,
 		}
 
 		if item.LastMessage != nil {
@@ -70,7 +71,7 @@ func ChatDetailToResponse(detail *models.ChatDetail) *ChatDetailResponse {
 		chat.IconURL = detail.IconURL
 		chat.IsOnline = detail.IsOnline
 	}
-	response := &ChatDetailResponse{Chat: chat, Role: detail.Role}
+	response := &ChatDetailResponse{Chat: chat, Role: detail.Role, IsMuted: detail.IsMuted}
 	if chat != nil && chat.Type == "channel" {
 		subscribed := detail.Role != "guest"
 		response.IsSubscribed = &subscribed

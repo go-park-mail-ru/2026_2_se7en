@@ -184,6 +184,33 @@ func (d *ChatDeliveryHttpImpl) HandleGetChatDetail(w http.ResponseWriter, r *htt
 	httpjson.WriteJSON(w, http.StatusOK, ChatDetailToResponse(result))
 }
 
+func (r *SetChatMuteRequest) IsValid() []httperrors.ErrorDetail {
+	if r.IsMuted == nil {
+		return []httperrors.ErrorDetail{{Field: "is_muted", Reason: "is_muted is required"}}
+	}
+	return nil
+}
+
+func (d *ChatDeliveryHttpImpl) HandleSetChatMute(w http.ResponseWriter, r *http.Request, req *SetChatMuteRequest) *httperrors.HTTPError {
+	userID, ok := middleware.UserIDFromContext(r.Context())
+	if !ok {
+		return httperrors.NewUnauthorized("Authorization required")
+	}
+
+	chatID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil || chatID == uuid.Nil {
+		return httperrors.NewBadRequest("Invalid id", []httperrors.ErrorDetail{{Field: "id", Reason: "id must be a valid UUID"}})
+	}
+	if err := d.chatUsecase.SetChatMuted(r.Context(), userID, chatID, *req.IsMuted); err != nil {
+		return mapChatError(err)
+	}
+
+	response := ChatMuteResponse{ChatID: chatID, IsMuted: *req.IsMuted}
+	d.broadcaster.BroadcastToUser(userID, models.Event{Type: models.EventChatUpdated, Payload: response})
+	httpjson.WriteJSON(w, http.StatusOK, response)
+	return nil
+}
+
 // HandleDeleteChat godoc
 // @Summary      Удалить чат
 // @Description  Удаляет диалог для обоих участников или группу для её создателя
@@ -330,6 +357,27 @@ func (d *ChatDeliveryHttpImpl) broadcastChatActivity(ctx context.Context, chatID
 	d.broadcaster.BroadcastToUsers(userIDs, models.Event{
 		Type:    models.EventChatActivity,
 		Payload: ChatActivityPayload{ChatID: chatID},
+	})
+}
+
+func (d *ChatDeliveryHttpImpl) broadcastNewMessageActivity(ctx context.Context, chatID, messageID, senderID uuid.UUID) {
+	notify, activityOnly, err := d.chatUsecase.GetNewMessageRecipients(ctx, chatID, senderID)
+	if err != nil {
+		d.log.ErrorContext(ctx, "Get chat notification recipients failed", logger.Error(err))
+		d.broadcastChatActivity(ctx, chatID)
+		return
+	}
+
+	d.broadcaster.BroadcastToUsers(activityOnly, models.Event{
+		Type:    models.EventChatActivity,
+		Payload: ChatActivityPayload{ChatID: chatID},
+	})
+	d.broadcaster.BroadcastToUsers(notify, models.Event{
+		Type: models.EventChatActivity,
+		Payload: ChatActivityPayload{
+			ChatID:     chatID,
+			NewMessage: &ChatActivityMessage{MessageID: messageID, UserID: senderID},
+		},
 	})
 }
 

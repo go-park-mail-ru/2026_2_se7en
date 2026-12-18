@@ -199,7 +199,7 @@ func (d *ChatDeliveryHttpImpl) HandleCreateMessage(w http.ResponseWriter, r *htt
 		Type:    models.EventMessageCreated,
 		Payload: broadcastResponse,
 	})
-	d.broadcastChatActivity(r.Context(), chatID)
+	d.broadcastNewMessageActivity(r.Context(), chatID, response.ID, userID)
 
 	httpjson.WriteJSON(w, http.StatusCreated, response)
 	return nil

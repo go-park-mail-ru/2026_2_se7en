@@ -52,18 +52,17 @@ func (r *ChatRepositoryImpl) IsMember(ctx context.Context, userID, chatID uuid.U
 	}, nil
 }
 
-func (r *ChatRepositoryImpl) GetActiveMemberIDs(ctx context.Context, chatID uuid.UUID) ([]uuid.UUID, error) {
-	const query = `
-		select member.user_id
-		from user_in_chat member
-		join chat c
-			on c.id = member.chat_id
-			and c.deleted_at is null
-		where member.chat_id = $1
-			and member.deleted_at is null
-	`
+const sqlActiveChatMembers = `
+	from user_in_chat member
+	join chat c
+		on c.id = member.chat_id
+		and c.deleted_at is null
+	where member.chat_id = $1
+		and member.deleted_at is null
+`
 
-	rows, err := r.pool.Query(ctx, query, chatID)
+func (r *ChatRepositoryImpl) GetActiveMemberIDs(ctx context.Context, chatID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := r.pool.Query(ctx, `select member.user_id`+sqlActiveChatMembers, chatID)
 	if err != nil {
 		r.log.ErrorContext(ctx, "GetActiveMemberIDs failed", logger.Error(err))
 		return nil, apperrors.WrapDatabase(err)
@@ -83,6 +82,34 @@ func (r *ChatRepositoryImpl) GetActiveMemberIDs(ctx context.Context, chatID uuid
 		return nil, apperrors.WrapDatabase(err)
 	}
 	return ids, nil
+}
+
+func (r *ChatRepositoryImpl) GetChatNotificationRecipients(ctx context.Context, chatID uuid.UUID) ([]models.ChatNotificationRecipient, error) {
+	rows, err := r.pool.Query(ctx, `select member.user_id, member.is_muted`+sqlActiveChatMembers, chatID)
+	if err != nil {
+		return nil, apperrors.WrapDatabase(err)
+	}
+	recipients, err := pgx.CollectRows(rows, pgx.RowToStructByPos[models.ChatNotificationRecipient])
+	return recipients, apperrors.WrapDatabase(err)
+}
+
+func (r *ChatRepositoryImpl) SetChatMuted(ctx context.Context, userID, chatID uuid.UUID, muted bool) error {
+	const query = `
+		update user_in_chat member
+		set is_muted = $3
+		from chat c
+		where member.chat_id = c.id
+			and c.id = $2 and c.deleted_at is null
+			and member.user_id = $1 and member.deleted_at is null
+	`
+	result, err := r.pool.Exec(ctx, query, userID, chatID, muted)
+	if err != nil {
+		return apperrors.WrapDatabase(err)
+	}
+	if result.RowsAffected() == 0 {
+		return models.ErrChatNotFound
+	}
+	return nil
 }
 
 const sqlPeerIDSubquery = `
@@ -152,6 +179,7 @@ const sqlListUserChats = `
 					else not unread.is_read end
 					and unread.user_id <> $1
 			) as unread_count,
+			coalesce(member.is_muted, false) as is_muted,
 			greatest(
 				c.updated_at,
 				coalesce(
@@ -207,6 +235,7 @@ const sqlListUserChats = `
 		message_type,
 		message_created_at,
 		unread_count,
+		is_muted,
 		activity_at
 	from visible_chats
 	where (
@@ -230,7 +259,7 @@ const sqlChatDetail = `
 		c.created_at,
 		c.updated_at,
 		c.deleted_at,
-		coalesce(role.type, 'guest'), c.is_public
+		coalesce(role.type, 'guest'), c.is_public, coalesce(member.is_muted, false)
 	from chat c
 	left join user_in_chat member
 		on member.chat_id = c.id
@@ -286,6 +315,7 @@ func (r *ChatRepositoryImpl) GetListUserChats(
 			&messageType,
 			&messageCreatedAt,
 			&dbItem.UnreadCount,
+			&dbItem.IsMuted,
 			&dbItem.ActivityAt,
 		)
 		if err != nil {
@@ -314,7 +344,7 @@ func (r *ChatRepositoryImpl) GetListUserChats(
 }
 
 func scanDetail(row pgx.Row) (*models.ChatDetail, error) {
-	var public bool
+	var public, muted bool
 	var db ChatDetailDB
 	chat := &db.Chat
 
@@ -329,7 +359,7 @@ func scanDetail(row pgx.Row) (*models.ChatDetail, error) {
 		&chat.CreatedAt,
 		&chat.UpdatedAt,
 		&chat.DeletedAt,
-		&db.Role, &public,
+		&db.Role, &public, &muted,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, models.ErrChatNotFound
@@ -340,6 +370,7 @@ func scanDetail(row pgx.Row) (*models.ChatDetail, error) {
 
 	detail := ChatDetailDBToModel(&db)
 	detail.IsPublic = public
+	detail.IsMuted = muted
 	return detail, nil
 }
 

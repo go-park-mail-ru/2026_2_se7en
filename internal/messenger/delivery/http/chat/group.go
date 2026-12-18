@@ -307,17 +307,67 @@ func (d *ChatDeliveryHttpImpl) HandleUpdateMemberRole(w http.ResponseWriter, r *
 
 	memberResponse := ChatMemberToResponse(*result)
 	memberResponse.IsOnline = d.broadcaster.IsOnline(result.UserID)
-	d.broadcaster.BroadcastToChat(chatID, models.Event{
-		Type: models.EventMemberUpdated,
-		Payload: map[string]any{
-			"chat_id": chatID,
-			"user_id": targetID,
-			"role":    result.Role,
-		},
-	})
+	d.broadcaster.BroadcastToChat(chatID, memberUpdatedEvent(chatID, targetID, result.Role))
 	d.broadcastChatActivity(r.Context(), chatID)
 	httpjson.WriteJSON(w, http.StatusOK, memberResponse)
 	return nil
+}
+
+// HandleChangeGroupCreator godoc
+// @Summary      Передать роль создателя группы
+// @Description  Прежний создатель остаётся участником или выходит из группы при leave=true
+// @Tags         chats
+// @Accept       json
+// @Security     SessionCookie
+// @Param        id path string true "ID группы (UUID)" format(uuid)
+// @Param        request body ChangeGroupCreatorRequest true "Новый создатель и признак выхода"
+// @Success      204 "Роль создателя передана"
+// @Failure      400 {object} httperrors.ErrorResponse
+// @Failure      401 {object} httperrors.ErrorResponse
+// @Failure      403 {object} httperrors.ErrorResponse
+// @Failure      404 {object} httperrors.ErrorResponse
+// @Failure      500 {object} httperrors.ErrorResponse
+// @Router       /chats/{id}/transfer-creator [post]
+func (d *ChatDeliveryHttpImpl) HandleChangeGroupCreator(w http.ResponseWriter, r *http.Request, req *ChangeGroupCreatorRequest) *httperrors.HTTPError {
+	userID, ok := middleware.UserIDFromContext(r.Context())
+	if !ok {
+		return httperrors.NewUnauthorized("Authorization required")
+	}
+
+	chatID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil || chatID == uuid.Nil {
+		return httperrors.NewBadRequest("Invalid id", nil)
+	}
+	if req.UserID == uuid.Nil {
+		return httperrors.NewBadRequest("Invalid user_id", nil)
+	}
+
+	if err := d.chatUsecase.ChangeGroupCreator(r.Context(), userID, chatID, req.UserID, req.Leave); err != nil {
+		return mapChatError(err)
+	}
+
+	creatorEvent := memberUpdatedEvent(chatID, req.UserID, "creator")
+	if req.Leave {
+		d.broadcastMemberRemoved(chatID, userID)
+		d.broadcastChatActivity(r.Context(), chatID, creatorEvent)
+		d.broadcaster.BroadcastToUser(userID, models.Event{Type: models.EventChatActivity, Payload: ChatActivityPayload{ChatID: chatID}})
+	} else {
+		d.broadcastChatActivity(r.Context(), chatID, memberUpdatedEvent(chatID, userID, "member"), creatorEvent)
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func memberUpdatedEvent(chatID, userID uuid.UUID, role string) models.Event {
+	return models.Event{
+		Type: models.EventMemberUpdated,
+		Payload: map[string]any{
+			"chat_id": chatID,
+			"user_id": userID,
+			"role":    role,
+		},
+	}
 }
 
 // HandleRemoveMember godoc

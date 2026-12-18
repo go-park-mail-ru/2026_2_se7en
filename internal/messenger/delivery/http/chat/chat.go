@@ -348,11 +348,14 @@ func mapChatError(err error) *httperrors.HTTPError {
 	}
 }
 
-func (d *ChatDeliveryHttpImpl) broadcastChatActivity(ctx context.Context, chatID uuid.UUID) {
+func (d *ChatDeliveryHttpImpl) broadcastChatActivity(ctx context.Context, chatID uuid.UUID, events ...models.Event) {
 	userIDs, err := d.chatUsecase.GetActiveMemberIDs(ctx, chatID)
 	if err != nil {
 		d.log.ErrorContext(ctx, "Broadcast chat activity failed", logger.Error(err))
 		return
+	}
+	for _, event := range events {
+		d.broadcaster.BroadcastToUsers(userIDs, event)
 	}
 	d.broadcaster.BroadcastToUsers(userIDs, models.Event{
 		Type:    models.EventChatActivity,

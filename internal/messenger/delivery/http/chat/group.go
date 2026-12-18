@@ -304,14 +304,14 @@ func (d *ChatDeliveryHttpImpl) HandleUpdateMemberRole(w http.ResponseWriter, r *
 	return nil
 }
 
-// HandleTransferCreator godoc
+// HandleChangeGroupCreator godoc
 // @Summary      Передать роль создателя группы
 // @Description  Прежний создатель остаётся участником или выходит из группы при leave=true
 // @Tags         chats
 // @Accept       json
 // @Security     SessionCookie
 // @Param        id path string true "ID группы (UUID)" format(uuid)
-// @Param        request body TransferCreatorRequest true "Новый создатель и признак выхода"
+// @Param        request body ChangeGroupCreatorRequest true "Новый создатель и признак выхода"
 // @Success      204 "Роль создателя передана"
 // @Failure      400 {object} httperrors.ErrorResponse
 // @Failure      401 {object} httperrors.ErrorResponse
@@ -319,7 +319,7 @@ func (d *ChatDeliveryHttpImpl) HandleUpdateMemberRole(w http.ResponseWriter, r *
 // @Failure      404 {object} httperrors.ErrorResponse
 // @Failure      500 {object} httperrors.ErrorResponse
 // @Router       /chats/{id}/transfer-creator [post]
-func (d *ChatDeliveryHttpImpl) HandleTransferCreator(w http.ResponseWriter, r *http.Request, req *TransferCreatorRequest) *httperrors.HTTPError {
+func (d *ChatDeliveryHttpImpl) HandleChangeGroupCreator(w http.ResponseWriter, r *http.Request, req *ChangeGroupCreatorRequest) *httperrors.HTTPError {
 	userID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {
 		return httperrors.NewUnauthorized("Authorization required")
@@ -333,7 +333,7 @@ func (d *ChatDeliveryHttpImpl) HandleTransferCreator(w http.ResponseWriter, r *h
 		return httperrors.NewBadRequest("Invalid user_id", nil)
 	}
 
-	if err := d.chatUsecase.TransferCreator(r.Context(), userID, chatID, req.UserID, req.Leave); err != nil {
+	if err := d.chatUsecase.ChangeGroupCreator(r.Context(), userID, chatID, req.UserID, req.Leave); err != nil {
 		return mapChatError(err)
 	}
 

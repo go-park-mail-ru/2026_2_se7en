@@ -397,7 +397,7 @@ func (r *ChatRepositoryImpl) UpdateMemberRole(ctx context.Context, userID, chatI
 	}, nil
 }
 
-func (r *ChatRepositoryImpl) TransferCreator(ctx context.Context, userID, chatID, targetID uuid.UUID, leave bool) error {
+func (r *ChatRepositoryImpl) ChangeGroupCreator(ctx context.Context, userID, chatID, targetID uuid.UUID, leave bool) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return apperrors.WrapDatabase(err)

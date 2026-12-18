@@ -38,7 +38,7 @@ func RegisterRoutes(mux *http.ServeMux, deps RouterDependencies) {
 	mux.Handle("POST /chats/{id}/members", deps.AuthMiddleware(httpjson.NewJSONDecoder(deps.Chat.HandleAddMember, deps.Logger)))
 	mux.Handle("PATCH /chats/{id}/members/{user_id}/role", deps.AuthMiddleware(httpjson.NewJSONDecoder(deps.Chat.HandleUpdateMemberRole, deps.Logger)))
 	mux.Handle("DELETE /chats/{id}/members/{user_id}", deps.AuthMiddleware(http.HandlerFunc(deps.Chat.HandleRemoveMember)))
-	mux.Handle("POST /chats/{id}/transfer-creator", deps.AuthMiddleware(httpjson.NewJSONDecoder(deps.Chat.HandleTransferCreator, deps.Logger)))
+	mux.Handle("POST /chats/{id}/transfer-creator", deps.AuthMiddleware(httpjson.NewJSONDecoder(deps.Chat.HandleChangeGroupCreator, deps.Logger)))
 	mux.Handle("DELETE /chats/{id}/leave", deps.AuthMiddleware(http.HandlerFunc(deps.Chat.HandleLeaveGroup)))
 	mux.Handle("GET /chats/{id}/messages", deps.AuthMiddleware(http.HandlerFunc(deps.Chat.HandleGetListMessages)))
 	mux.Handle("POST /chats/{id}/views", deps.AuthMiddleware(httpjson.NewJSONDecoder(deps.Chat.HandleRecordMessageViews, deps.Logger)))

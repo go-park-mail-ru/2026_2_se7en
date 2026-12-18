@@ -747,7 +747,7 @@ func (m *mockChatUsecase) UpdateMemberRole(context.Context, uuid.UUID, uuid.UUID
 	return m.member, m.err
 }
 
-func (m *mockChatUsecase) TransferCreator(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, bool) error {
+func (m *mockChatUsecase) ChangeGroupCreator(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, bool) error {
 	m.called = true
 	return m.err
 }

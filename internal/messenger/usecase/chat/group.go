@@ -228,8 +228,8 @@ func (uc *ChatUsecaseImpl) UpdateMemberRole(ctx context.Context, userID, chatID,
 	return member, nil
 }
 
-func (uc *ChatUsecaseImpl) TransferCreator(ctx context.Context, userID, chatID, targetID uuid.UUID, leave bool) error {
-	return uc.repo.TransferCreator(ctx, userID, chatID, targetID, leave)
+func (uc *ChatUsecaseImpl) ChangeGroupCreator(ctx context.Context, userID, chatID, targetID uuid.UUID, leave bool) error {
+	return uc.repo.ChangeGroupCreator(ctx, userID, chatID, targetID, leave)
 }
 
 func (uc *ChatUsecaseImpl) RemoveMember(ctx context.Context, userID, chatID, targetID uuid.UUID) error {

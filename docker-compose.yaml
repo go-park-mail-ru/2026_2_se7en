@@ -8,11 +8,18 @@ services:
     volumes:
       - auth-db-data:/var/lib/postgresql/data
       - ./migrations/auth/001_init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
+      - ./migrations/auth/006_registration_send.sql:/docker-entrypoint-initdb.d/006_registration_send.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U auth -d auth"]
       interval: 5s
       timeout: 3s
       retries: 10
+
+  mailpit:
+    image: axllent/mailpit:v1.21
+    ports:
+      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:1025:1025"
 
   messenger-db:
     image: postgres:17
@@ -52,6 +59,12 @@ services:
     environment:
       ADDR: ":8080"
       AUTH_GRPC_ADDR: ":9090"
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_FROM: ${SMTP_FROM:-noreply@svyaz.local}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_TLS_MODE: ${SMTP_TLS_MODE:-none}
       MESSENGER_GRPC_TARGET: "messenger:9090"
       MEDIA_GRPC_TARGET: "media:9090"
       DATABASE_URL: "postgres://auth:${AUTH_DB_PASSWORD:-dev-auth}@auth-db:5432/auth?sslmode=disable"

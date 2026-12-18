@@ -26,3 +26,11 @@ type ProfileResponse struct {
 	Bio       *string    `json:"bio,omitempty"`
 	IconID    *uuid.UUID `json:"icon_id,omitempty" format:"uuid"`
 }
+
+type ChallengeRequest struct {
+	RegistrationID uuid.UUID `json:"registration_id"`
+}
+type VerifyRequest struct {
+	RegistrationID uuid.UUID `json:"registration_id"`
+	Code           string    `json:"code"`
+}

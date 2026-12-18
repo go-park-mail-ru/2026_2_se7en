@@ -678,12 +678,15 @@ func (m *mockChatUsecase) GetActiveMemberIDs(context.Context, uuid.UUID) ([]uuid
 	return m.activeMemberIDs, m.err
 }
 
-func (m *mockChatUsecase) GetChatNotificationRecipients(context.Context, uuid.UUID) ([]models.ChatNotificationRecipient, error) {
-	recipients := make([]models.ChatNotificationRecipient, 0, len(m.activeMemberIDs))
+func (m *mockChatUsecase) GetNewMessageRecipients(_ context.Context, _, senderID uuid.UUID) (notify, activityOnly []uuid.UUID, err error) {
 	for _, id := range m.activeMemberIDs {
-		recipients = append(recipients, models.ChatNotificationRecipient{UserID: id})
+		if id == senderID {
+			activityOnly = append(activityOnly, id)
+		} else {
+			notify = append(notify, id)
+		}
 	}
-	return recipients, m.err
+	return notify, activityOnly, m.err
 }
 
 func (m *mockChatUsecase) SetChatMuted(context.Context, uuid.UUID, uuid.UUID, bool) error {

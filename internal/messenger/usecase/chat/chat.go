@@ -38,8 +38,19 @@ func (uc *ChatUsecaseImpl) GetActiveMemberIDs(ctx context.Context, chatID uuid.U
 	return uc.repo.GetActiveMemberIDs(ctx, chatID)
 }
 
-func (uc *ChatUsecaseImpl) GetChatNotificationRecipients(ctx context.Context, chatID uuid.UUID) ([]models.ChatNotificationRecipient, error) {
-	return uc.repo.GetChatNotificationRecipients(ctx, chatID)
+func (uc *ChatUsecaseImpl) GetNewMessageRecipients(ctx context.Context, chatID, senderID uuid.UUID) (notify, activityOnly []uuid.UUID, err error) {
+	recipients, err := uc.repo.GetChatNotificationRecipients(ctx, chatID)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, recipient := range recipients {
+		if recipient.IsMuted || recipient.UserID == senderID {
+			activityOnly = append(activityOnly, recipient.UserID)
+		} else {
+			notify = append(notify, recipient.UserID)
+		}
+	}
+	return notify, activityOnly, nil
 }
 
 func (uc *ChatUsecaseImpl) SetChatMuted(ctx context.Context, userID, chatID uuid.UUID, muted bool) error {

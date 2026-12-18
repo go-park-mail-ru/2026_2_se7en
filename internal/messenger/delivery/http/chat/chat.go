@@ -361,21 +361,13 @@ func (d *ChatDeliveryHttpImpl) broadcastChatActivity(ctx context.Context, chatID
 }
 
 func (d *ChatDeliveryHttpImpl) broadcastNewMessageActivity(ctx context.Context, chatID, messageID, senderID uuid.UUID) {
-	recipients, err := d.chatUsecase.GetChatNotificationRecipients(ctx, chatID)
+	notify, activityOnly, err := d.chatUsecase.GetNewMessageRecipients(ctx, chatID, senderID)
 	if err != nil {
 		d.log.ErrorContext(ctx, "Get chat notification recipients failed", logger.Error(err))
 		d.broadcastChatActivity(ctx, chatID)
 		return
 	}
 
-	var notify, activityOnly []uuid.UUID
-	for _, recipient := range recipients {
-		if recipient.IsMuted || recipient.UserID == senderID {
-			activityOnly = append(activityOnly, recipient.UserID)
-		} else {
-			notify = append(notify, recipient.UserID)
-		}
-	}
 	d.broadcaster.BroadcastToUsers(activityOnly, models.Event{
 		Type:    models.EventChatActivity,
 		Payload: ChatActivityPayload{ChatID: chatID},

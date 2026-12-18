@@ -11,7 +11,7 @@ import (
 type ChatUsecase interface {
 	IsMember(ctx context.Context, userID, chatID uuid.UUID) (*models.ChatMembership, error)
 	GetActiveMemberIDs(ctx context.Context, chatID uuid.UUID) ([]uuid.UUID, error)
-	GetChatNotificationRecipients(ctx context.Context, chatID uuid.UUID) ([]models.ChatNotificationRecipient, error)
+	GetNewMessageRecipients(ctx context.Context, chatID, senderID uuid.UUID) (notify, activityOnly []uuid.UUID, err error)
 	SetChatMuted(ctx context.Context, userID, chatID uuid.UUID, muted bool) error
 	GetListUserChats(ctx context.Context, userID uuid.UUID, limit int, chatType string, cursorTime *time.Time, cursorID uuid.UUID, search string) ([]*models.ChatListItem, error)
 	GetChatDetail(ctx context.Context, userID, chatID uuid.UUID) (*models.ChatDetail, error)

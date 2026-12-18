@@ -40,6 +40,8 @@ type PendingRegistration struct {
 	ExpiresAt    time.Time
 	ResendAt     time.Time
 	Attempts     int
+	SendID       uuid.UUID
+	SendUntil    time.Time
 }
 
 type RegistrationChallenge struct {

@@ -28,13 +28,13 @@ func (r *Repository) Mutate(ctx context.Context, email string, id uuid.UUID, fn 
 		if _, err = tx.Exec(ctx, `select pg_advisory_xact_lock(hashtextextended($1, 146))`, email); err != nil {
 			return err
 		}
-		row = tx.QueryRow(ctx, `select id, user_data, password_hash, code_hash, expires_at, resend_at, attempts from pending_registration where email=$1 for update`, email)
+		row = tx.QueryRow(ctx, `select id, user_data, password_hash, code_hash, expires_at, resend_at, attempts, send_id, send_until from pending_registration where email=$1 for update`, email)
 	} else {
-		row = tx.QueryRow(ctx, `select id, user_data, password_hash, code_hash, expires_at, resend_at, attempts from pending_registration where id=$1 for update`, id)
+		row = tx.QueryRow(ctx, `select id, user_data, password_hash, code_hash, expires_at, resend_at, attempts, send_id, send_until from pending_registration where id=$1 for update`, id)
 	}
 	p := &models.PendingRegistration{}
 	var data []byte
-	err = row.Scan(&p.ID, &data, &p.PasswordHash, &p.CodeHash, &p.ExpiresAt, &p.ResendAt, &p.Attempts)
+	err = row.Scan(&p.ID, &data, &p.PasswordHash, &p.CodeHash, &p.ExpiresAt, &p.ResendAt, &p.Attempts, &p.SendID, &p.SendUntil)
 	if errors.Is(err, pgx.ErrNoRows) {
 		p = nil
 	} else if err != nil {
@@ -55,7 +55,7 @@ func (r *Repository) Mutate(ctx context.Context, email string, id uuid.UUID, fn 
 		if err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `insert into pending_registration (id,email,user_data,password_hash,code_hash,expires_at,resend_at,attempts) values ($1,$2,$3,$4,$5,$6,$7,$8) on conflict (email) do update set id=excluded.id,user_data=excluded.user_data,password_hash=excluded.password_hash,code_hash=excluded.code_hash,expires_at=excluded.expires_at,resend_at=excluded.resend_at,attempts=excluded.attempts`, next.ID, next.User.Email, data, next.PasswordHash, next.CodeHash, next.ExpiresAt, next.ResendAt, next.Attempts)
+		_, err = tx.Exec(ctx, `insert into pending_registration (id,email,user_data,password_hash,code_hash,expires_at,resend_at,attempts,send_id,send_until) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) on conflict (email) do update set id=excluded.id,user_data=excluded.user_data,password_hash=excluded.password_hash,code_hash=excluded.code_hash,expires_at=excluded.expires_at,resend_at=excluded.resend_at,attempts=excluded.attempts,send_id=excluded.send_id,send_until=excluded.send_until`, next.ID, next.User.Email, data, next.PasswordHash, next.CodeHash, next.ExpiresAt, next.ResendAt, next.Attempts, next.SendID, next.SendUntil)
 	}
 	if err != nil {
 		return err

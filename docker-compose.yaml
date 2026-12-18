@@ -8,6 +8,7 @@ services:
     volumes:
       - auth-db-data:/var/lib/postgresql/data
       - ./migrations/auth/001_init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
+      - ./migrations/auth/006_registration_send.sql:/docker-entrypoint-initdb.d/006_registration_send.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U auth -d auth"]
       interval: 5s

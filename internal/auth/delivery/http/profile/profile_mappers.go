@@ -4,8 +4,10 @@ import (
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/httperrors"
 	"strings"
 
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/avatarurl"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/validation"
+	"github.com/google/uuid"
 )
 
 func ToProfileResponse(user *models.User, prof *models.Profile) ProfileResponse {
@@ -22,7 +24,8 @@ func ToProfileResponse(user *models.User, prof *models.Profile) ProfileResponse 
 		resp.Bio = prof.Bio
 		resp.IconID = prof.IconID
 		if prof.AvatarURL != nil {
-			resp.IconURL = prof.AvatarURL
+			url := avatarurl.ForUser(user.ID, prof.IconID)
+			resp.IconURL = &url
 		}
 	}
 
@@ -37,8 +40,16 @@ func ToPublicProfileResponse(user *models.User, prof *models.Profile) PublicProf
 		LastName:  prof.LastName,
 		Bio:       prof.Bio,
 		IconID:    prof.IconID,
-		IconURL:   prof.AvatarURL,
+		IconURL:   profileAvatarURL(user.ID, prof),
 	}
+}
+
+func profileAvatarURL(userID uuid.UUID, prof *models.Profile) *string {
+	if prof == nil || prof.AvatarURL == nil {
+		return nil
+	}
+	url := avatarurl.ForUser(userID, prof.IconID)
+	return &url
 }
 
 func (r *UpdateProfileRequest) IsValid() []httperrors.ErrorDetail {

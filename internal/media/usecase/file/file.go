@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
@@ -71,6 +72,33 @@ func (uc *FileUsecaseImpl) GetFiles(ctx context.Context, ids []uuid.UUID) ([]*mo
 	}
 
 	return files, nil
+}
+
+func (uc *FileUsecaseImpl) GetAvatarContent(ctx context.Context, id uuid.UUID) (*models.AvatarContent, error) {
+	file, err := uc.fileRepo.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if file == nil {
+		return nil, models.ErrFileNotFound
+	}
+	if !strings.HasPrefix(file.URL, "/uploads/avatars/") {
+		return nil, models.ErrInvalidFile
+	}
+
+	switch file.Type {
+	case "image/jpeg", "image/png", "image/webp":
+	default:
+		return nil, models.ErrInvalidFile
+	}
+
+	content, err := uc.storageRepo.Read(ctx, file.URL)
+	if err != nil {
+		uc.log.ErrorContext(ctx, "GetAvatarContent read failed", logger.Error(err))
+		return nil, err
+	}
+
+	return &models.AvatarContent{Type: file.Type, Content: content}, nil
 }
 
 func (uc *FileUsecaseImpl) DeleteFile(ctx context.Context, id uuid.UUID) (bool, error) {

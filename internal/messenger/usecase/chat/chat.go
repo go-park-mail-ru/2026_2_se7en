@@ -38,6 +38,25 @@ func (uc *ChatUsecaseImpl) GetActiveMemberIDs(ctx context.Context, chatID uuid.U
 	return uc.repo.GetActiveMemberIDs(ctx, chatID)
 }
 
+func (uc *ChatUsecaseImpl) GetNewMessageRecipients(ctx context.Context, chatID, senderID uuid.UUID) (notify, activityOnly []uuid.UUID, err error) {
+	recipients, err := uc.repo.GetChatNotificationRecipients(ctx, chatID)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, recipient := range recipients {
+		if recipient.IsMuted || recipient.UserID == senderID {
+			activityOnly = append(activityOnly, recipient.UserID)
+		} else {
+			notify = append(notify, recipient.UserID)
+		}
+	}
+	return notify, activityOnly, nil
+}
+
+func (uc *ChatUsecaseImpl) SetChatMuted(ctx context.Context, userID, chatID uuid.UUID, muted bool) error {
+	return uc.repo.SetChatMuted(ctx, userID, chatID, muted)
+}
+
 func (uc *ChatUsecaseImpl) GetListUserChats(
 	ctx context.Context,
 	userID uuid.UUID,
@@ -163,6 +182,17 @@ func (uc *ChatUsecaseImpl) GetChatDetail(ctx context.Context, userID, chatID uui
 	}
 
 	return detail, nil
+}
+
+func (uc *ChatUsecaseImpl) GetChatAvatarContent(ctx context.Context, userID, chatID uuid.UUID) (*models.AvatarContent, error) {
+	detail, err := uc.repo.GetChat(ctx, userID, chatID)
+	if err != nil {
+		return nil, err
+	}
+	if detail == nil || detail.Chat == nil || detail.Chat.IconID == nil {
+		return nil, nil
+	}
+	return uc.fileClient.GetAvatarContent(ctx, *detail.Chat.IconID)
 }
 
 func applyDialogProfile(chat *models.Chat, iconURL **string, profile *models.MemberProfile) {

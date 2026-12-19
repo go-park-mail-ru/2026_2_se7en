@@ -30,6 +30,7 @@ type ChatListItemDB struct {
 	Chat        ChatDB
 	LastMessage *MessagePreviewDB
 	UnreadCount int
+	IsMuted     bool
 	ActivityAt  time.Time
 }
 

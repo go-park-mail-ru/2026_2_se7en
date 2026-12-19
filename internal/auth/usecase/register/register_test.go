@@ -2,9 +2,10 @@ package register
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
-	"log/slog"
+	"sync"
 	"testing"
 	"time"
 
@@ -106,98 +107,223 @@ func (m *mockRepo) ExtendSession(ctx context.Context, sessionID uuid.UUID, expir
 	return nil
 }
 
-func TestRegisterUsecase_Success(t *testing.T) {
+type memoryPending struct {
+	mu sync.Mutex
+	p  *models.PendingRegistration
+}
+
+func (m *memoryPending) Mutate(ctx context.Context, email string, id uuid.UUID, fn func(context.Context, *models.PendingRegistration) (*models.PendingRegistration, error)) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var p *models.PendingRegistration
+	if m.p != nil && (email == m.p.User.Email || (email == "" && id == m.p.ID)) {
+		data, _ := json.Marshal(m.p)
+		_ = json.Unmarshal(data, &p)
+	}
+	next, err := fn(ctx, p)
+	if err == nil {
+		m.p = next
+	}
+	return err
+}
+
+type captureMail struct {
+	code  string
+	count int
+	err   error
+}
+
+func (m *captureMail) SendCode(_ context.Context, _ string, code string) error {
+	if m.err != nil {
+		return m.err
+	}
+	m.code = code
+	m.count++
+	return nil
+}
+func setup() (*RegisterUsecaseImpl, *mockRepo, *memoryPending, *captureMail, *models.User) {
 	repo := &mockRepo{}
-
-	uc := NewRegisterUsecase(repo, repo, slog.Default())
-
-	user := &models.User{
-		Email: "test@example.com",
-		Profile: &models.Profile{
-			Nickname:  "testnick",
-			FirstName: "Test",
-		},
-	}
-
-	result, err := uc.Register(context.Background(), user, "password123")
-
+	pending := &memoryPending{}
+	mail := &captureMail{}
+	uc := NewRegisterUsecase(repo, repo, pending, mail)
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	uc.now = func() time.Time { return now }
+	return uc, repo, pending, mail, &models.User{Email: " Test@Example.com ", Profile: &models.Profile{Nickname: "testnick", FirstName: "Test"}}
+}
+func TestRegistrationOnlyCreatesAccountAfterVerification(t *testing.T) {
+	uc, repo, pending, mail, user := setup()
+	ctx := context.Background()
+	repo.createUserErr = errors.New("must not create before confirmation")
+	challenge, err := uc.Begin(ctx, user, "password123")
 	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
+		t.Fatal(err)
 	}
-	if result.User.Email != user.Email {
-		t.Errorf("expected email %s, got %s", user.Email, result.User.Email)
+	if challenge.Email != "test@example.com" || challenge.RegistrationID == uuid.Nil || len(mail.code) != 6 {
+		t.Fatalf("bad challenge: %+v", challenge)
 	}
-	if result.User.Profile == nil || result.User.Profile.Nickname != "testnick" {
-		t.Error("expected profile to be attached to user")
+	if !challenge.ExpiresAt.Equal(uc.now().Add(10*time.Minute)) || !challenge.ResendAt.Equal(uc.now().Add(5*time.Minute)) {
+		t.Fatal("incorrect deadlines")
 	}
-	if result.SessionID == uuid.Nil {
-		t.Error("expected session ID to be generated")
+	if bcrypt.CompareHashAndPassword([]byte(pending.p.PasswordHash), []byte("password123")) != nil {
+		t.Fatal("password not hashed")
 	}
-
-	if err := bcrypt.CompareHashAndPassword([]byte(result.User.PasswordHash), []byte("password123")); err != nil {
-		t.Errorf("password was not hashed correctly: %v", err)
+	if pending.p.CodeHash == mail.code {
+		t.Fatal("plaintext code stored")
 	}
-}
-
-func TestRegisterUsecase_EmailTaken(t *testing.T) {
-	repo := &mockRepo{emailExists: true}
-	uc := NewRegisterUsecase(repo, repo, slog.Default())
-
-	user := &models.User{Email: "test@example.com", Profile: &models.Profile{Nickname: "test"}}
-	_, err := uc.Register(context.Background(), user, "password123")
-
-	if !errors.Is(err, models.ErrEmailTaken) {
-		t.Fatalf("expected ErrEmailTaken, got %v", err)
+	repo.createUserErr = nil
+	result, err := uc.Verify(ctx, challenge.RegistrationID, mail.code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.SessionID == uuid.Nil || result.User.Email != challenge.Email || pending.p != nil {
+		t.Fatal("verification did not consume challenge")
+	}
+	if _, err = uc.Verify(ctx, challenge.RegistrationID, mail.code); !errors.Is(err, models.ErrRegistrationNotFound) {
+		t.Fatalf("reused code: %v", err)
 	}
 }
-
-func TestRegisterUsecase_NicknameTaken(t *testing.T) {
-	repo := &mockRepo{nickExists: true}
-	uc := NewRegisterUsecase(repo, repo, slog.Default())
-
-	user := &models.User{Email: "test@example.com", Profile: &models.Profile{Nickname: "test"}}
-	_, err := uc.Register(context.Background(), user, "password123")
-
-	if !errors.Is(err, models.ErrNicknameTaken) {
-		t.Fatalf("expected ErrNicknameTaken, got %v", err)
+func TestRegistrationAttemptLimitAndResend(t *testing.T) {
+	uc, _, pending, mail, user := setup()
+	ctx := context.Background()
+	challenge, err := uc.Begin(ctx, user, "password123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrong := "000000"
+	if wrong == mail.code {
+		wrong = "000001"
+	}
+	for i := 1; i <= 5; i++ {
+		_, err = uc.Verify(ctx, challenge.RegistrationID, wrong)
+		want := models.ErrCodeInvalid
+		if i == 5 {
+			want = models.ErrCodeAttempts
+		}
+		if !errors.Is(err, want) || pending.p.Attempts != i {
+			t.Fatalf("attempt %d: %v", i, err)
+		}
+		var codeError *models.RegistrationCodeError
+		if !errors.As(err, &codeError) || codeError.Remaining != models.RegistrationMaxAttempts-i {
+			t.Fatalf("attempt %d did not return the remaining attempts: %v", i, err)
+		}
+	}
+	if _, err = uc.Verify(ctx, challenge.RegistrationID, mail.code); !errors.Is(err, models.ErrCodeAttempts) {
+		t.Fatal("correct code bypassed exhausted attempts")
+	}
+	if _, err = uc.Resend(ctx, challenge.RegistrationID); !errors.Is(err, models.ErrResendTooSoon) {
+		t.Fatal("early resend allowed")
+	}
+	if _, err = uc.Begin(ctx, user, "changedpassword"); !errors.Is(err, models.ErrResendTooSoon) {
+		t.Fatal("repeat registration bypassed resend interval")
+	}
+	next := uc.now().Add(5 * time.Minute)
+	uc.now = func() time.Time { return next }
+	resent, err := uc.Resend(ctx, challenge.RegistrationID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mail.count != 2 || pending.p.Attempts != 0 || !resent.ExpiresAt.Equal(next.Add(10*time.Minute)) {
+		t.Fatal("resend did not reset code state")
+	}
+	if _, err = uc.Verify(ctx, resent.RegistrationID, mail.code); err != nil {
+		t.Fatal(err)
 	}
 }
-
-func TestRegisterUsecase_ValidationAndRepositoryFailures(t *testing.T) {
-	checks := []struct {
-		name string
-		repo *mockRepo
-		user *models.User
-		want error
+func TestRegistrationExpiryAndSMTPFailure(t *testing.T) {
+	uc, _, pending, mail, user := setup()
+	ctx := context.Background()
+	mail.err = errors.New("smtp failed")
+	if _, err := uc.Begin(ctx, user, "password123"); !errors.Is(err, models.ErrMailUnavailable) || pending.p != nil {
+		t.Fatal("failed send saved challenge")
+	}
+	mail.err = nil
+	challenge, err := uc.Begin(ctx, user, "password123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldCode := mail.code
+	oldHash := pending.p.CodeHash
+	next := uc.now().Add(5 * time.Minute)
+	uc.now = func() time.Time { return next }
+	mail.err = errors.New("smtp failed")
+	if _, err = uc.Resend(ctx, challenge.RegistrationID); !errors.Is(err, models.ErrMailUnavailable) || pending.p.CodeHash != oldHash {
+		t.Fatal("failed resend invalidated old code")
+	}
+	next = challenge.ExpiresAt
+	if _, err = uc.Verify(ctx, challenge.RegistrationID, oldCode); !errors.Is(err, models.ErrCodeExpired) {
+		t.Fatalf("expiry: %v", err)
+	}
+}
+func TestRegistrationConflictsAndTransactionFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		configure func(*mockRepo)
+		want      error
 	}{
-		{name: "email lookup error", repo: &mockRepo{checkEmailErr: errors.New("email lookup")}, user: &models.User{Email: "a@b.test", Profile: &models.Profile{Nickname: "alice"}}, want: errors.New("email lookup")},
-		{name: "profile required", repo: &mockRepo{}, user: &models.User{Email: "a@b.test"}, want: models.ErrProfileRequired},
-		{name: "nickname lookup error", repo: &mockRepo{checkNickErr: errors.New("nickname lookup")}, user: &models.User{Email: "a@b.test", Profile: &models.Profile{Nickname: "alice"}}, want: errors.New("nickname lookup")},
-		{name: "user creation error", repo: &mockRepo{createUserErr: errors.New("user creation")}, user: &models.User{Email: "a@b.test", Profile: &models.Profile{Nickname: "alice"}}, want: errors.New("user creation")},
-		{name: "profile creation error", repo: &mockRepo{createProfileErr: errors.New("profile creation")}, user: &models.User{Email: "a@b.test", Profile: &models.Profile{Nickname: "alice"}}, want: errors.New("profile creation")},
-		{name: "session creation error", repo: &mockRepo{createSessionErr: errors.New("session creation")}, user: &models.User{Email: "a@b.test", Profile: &models.Profile{Nickname: "alice"}}, want: errors.New("session creation")},
-	}
-	for _, tc := range checks {
+		{"email", func(r *mockRepo) { r.emailExists = true }, models.ErrEmailTaken},
+		{"nickname", func(r *mockRepo) { r.nickExists = true }, models.ErrNicknameTaken},
+		{"lookup", func(r *mockRepo) { r.checkEmailErr = models.ErrUserNotFound }, models.ErrUserNotFound},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := NewRegisterUsecase(tc.repo, tc.repo, slog.Default()).Register(context.Background(), tc.user, "password123")
-			if err == nil || err.Error() != tc.want.Error() {
-				t.Fatalf("err = %v, want %v", err, tc.want)
+			uc, repo, pending, mail, user := setup()
+			tc.configure(repo)
+			if _, err := uc.Begin(context.Background(), user, "password123"); !errors.Is(err, tc.want) || pending.p != nil || mail.count != 0 {
+				t.Fatalf("unexpected result %v", err)
 			}
 		})
 	}
-}
-
-func TestRegisterUsecase_ProfileCreationError(t *testing.T) {
-	repo := &mockRepo{createProfileErr: errors.New("db error")}
-	uc := NewRegisterUsecase(repo, repo, slog.Default())
-
-	user := &models.User{Email: "test@example.com", Profile: &models.Profile{Nickname: "test"}}
-	_, err := uc.Register(context.Background(), user, "password123")
-
-	if err == nil {
-		t.Fatal("expected error on profile creation")
+	uc, repo, pending, mail, user := setup()
+	ctx := context.Background()
+	challenge, err := uc.Begin(ctx, user, "password123")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if repo.deleteUserCalled {
-		t.Error("DeleteUser should not be called outside the registration transaction")
+	repo.createSessionErr = errors.New("session failure")
+	if _, err = uc.Verify(ctx, challenge.RegistrationID, mail.code); err == nil || pending.p == nil {
+		t.Fatal("failed transaction consumed code")
+	}
+	repo.createSessionErr = nil
+	if _, err = uc.Verify(ctx, challenge.RegistrationID, mail.code); err != nil {
+		t.Fatal(err)
+	}
+}
+func TestConcurrentVerificationConsumesOnce(t *testing.T) {
+	uc, _, _, mail, user := setup()
+	ctx := context.Background()
+	challenge, err := uc.Begin(ctx, user, "password123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	results := make(chan error, 2)
+	for i := 0; i < 2; i++ {
+		go func() { _, err := uc.Verify(ctx, challenge.RegistrationID, mail.code); results <- err }()
+	}
+	first, second := <-results, <-results
+	if !((first == nil && errors.Is(second, models.ErrRegistrationNotFound)) || (second == nil && errors.Is(first, models.ErrRegistrationNotFound))) {
+		t.Fatalf("results: %v, %v", first, second)
+	}
+}
+func TestRestartReplacesChallengeAndInvalidatesPreviousID(t *testing.T) {
+	uc, _, _, mail, user := setup()
+	ctx := context.Background()
+	old, err := uc.Begin(ctx, user, "password123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldCode := mail.code
+	next := uc.now().Add(5 * time.Minute)
+	uc.now = func() time.Time { return next }
+	fresh, err := uc.Begin(ctx, user, "newpassword123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fresh.RegistrationID == old.RegistrationID {
+		t.Fatal("challenge ID not rotated")
+	}
+	if _, err = uc.Verify(ctx, old.RegistrationID, oldCode); !errors.Is(err, models.ErrRegistrationNotFound) {
+		t.Fatal("old challenge accepted")
+	}
+	if _, err = uc.Verify(ctx, fresh.RegistrationID, mail.code); err != nil {
+		t.Fatal(err)
 	}
 }

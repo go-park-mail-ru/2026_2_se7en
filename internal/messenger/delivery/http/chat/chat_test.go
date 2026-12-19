@@ -678,6 +678,21 @@ func (m *mockChatUsecase) GetActiveMemberIDs(context.Context, uuid.UUID) ([]uuid
 	return m.activeMemberIDs, m.err
 }
 
+func (m *mockChatUsecase) GetNewMessageRecipients(_ context.Context, _, senderID uuid.UUID) (notify, activityOnly []uuid.UUID, err error) {
+	for _, id := range m.activeMemberIDs {
+		if id == senderID {
+			activityOnly = append(activityOnly, id)
+		} else {
+			notify = append(notify, id)
+		}
+	}
+	return notify, activityOnly, m.err
+}
+
+func (m *mockChatUsecase) SetChatMuted(context.Context, uuid.UUID, uuid.UUID, bool) error {
+	return m.err
+}
+
 func (m *mockChatUsecase) GetListUserChats(_ context.Context, _ uuid.UUID, limit int, chatType string, _ *time.Time, _ uuid.UUID, _ string) ([]*models.ChatListItem, error) {
 	m.called = true
 	m.limit = limit
@@ -688,6 +703,10 @@ func (m *mockChatUsecase) GetListUserChats(_ context.Context, _ uuid.UUID, limit
 func (m *mockChatUsecase) GetChatDetail(context.Context, uuid.UUID, uuid.UUID) (*models.ChatDetail, error) {
 	m.called = true
 	return m.detail, m.err
+}
+
+func (m *mockChatUsecase) GetChatAvatarContent(context.Context, uuid.UUID, uuid.UUID) (*models.AvatarContent, error) {
+	return nil, m.err
 }
 
 func (m *mockChatUsecase) CreateDialog(context.Context, uuid.UUID, uuid.UUID) (*models.ChatDetail, models.DialogStatus, error) {
@@ -745,6 +764,11 @@ func (m *mockChatUsecase) AddMember(context.Context, uuid.UUID, uuid.UUID, uuid.
 func (m *mockChatUsecase) UpdateMemberRole(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, string) (*models.ChatMember, error) {
 	m.called = true
 	return m.member, m.err
+}
+
+func (m *mockChatUsecase) ChangeGroupCreator(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, bool) error {
+	m.called = true
+	return m.err
 }
 
 func (m *mockChatUsecase) RemoveMember(_ context.Context, userID, chatID, targetID uuid.UUID) error {

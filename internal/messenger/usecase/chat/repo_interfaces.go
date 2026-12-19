@@ -12,6 +12,8 @@ import (
 type ChatRepository interface {
 	IsMember(ctx context.Context, userID, chatID uuid.UUID) (*models.ChatMembership, error)
 	GetActiveMemberIDs(ctx context.Context, chatID uuid.UUID) ([]uuid.UUID, error)
+	GetChatNotificationRecipients(ctx context.Context, chatID uuid.UUID) ([]models.ChatNotificationRecipient, error)
+	SetChatMuted(ctx context.Context, userID, chatID uuid.UUID, muted bool) error
 	GetListUserChats(ctx context.Context, userID uuid.UUID, limit int, chatType string, cursorTime *time.Time, cursorID uuid.UUID, search string, peerMatches []uuid.UUID) ([]*models.ChatListItem, error)
 	GetDialogPeerIDs(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error)
 	GetChat(ctx context.Context, userID, chatID uuid.UUID) (*models.ChatDetail, error)
@@ -31,6 +33,7 @@ type ChatRepository interface {
 	GetListMembers(ctx context.Context, userID, chatID uuid.UUID) ([]models.ChatMember, error)
 	AddMember(ctx context.Context, userID, chatID, newUserID uuid.UUID) (*models.ChatMember, error)
 	UpdateMemberRole(ctx context.Context, userID, chatID, targetID uuid.UUID, role string) (*models.ChatMember, error)
+	ChangeGroupCreator(ctx context.Context, userID, chatID, targetID uuid.UUID, leave bool) error
 	RemoveMember(ctx context.Context, userID, chatID, targetID uuid.UUID) error
 
 	MessageExists(ctx context.Context, chatID, messageID uuid.UUID) (bool, error)

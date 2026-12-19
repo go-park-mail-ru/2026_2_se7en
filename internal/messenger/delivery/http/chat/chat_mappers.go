@@ -1,6 +1,9 @@
 package chat
 
-import "github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/models"
+import (
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/avatarurl"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/models"
+)
 
 func ChatItemsToResponse(items []*models.ChatListItem) ListChatsResponse {
 	if items == nil {
@@ -13,10 +16,15 @@ func ChatItemsToResponse(items []*models.ChatListItem) ListChatsResponse {
 			continue
 		}
 
+		iconURL := item.IconURL
+		if item.Chat.Type != "dialog" && iconURL != nil {
+			url := avatarurl.ForChat(item.Chat.ID, item.Chat.IconID)
+			iconURL = &url
+		}
 		Response := ChatItemResponse{
 			ID:           item.Chat.ID,
 			IconID:       item.Chat.IconID,
-			IconURL:      item.IconURL,
+			IconURL:      iconURL,
 			IsOnline:     item.IsOnline,
 			Name:         item.Chat.Name,
 			Description:  item.Chat.Description,
@@ -25,6 +33,7 @@ func ChatItemsToResponse(items []*models.ChatListItem) ListChatsResponse {
 			CreatedAt:    item.Chat.CreatedAt,
 			UpdatedAt:    item.Chat.UpdatedAt,
 			UnreadCount:  item.UnreadCount,
+			IsMuted:      item.IsMuted,
 		}
 
 		if item.LastMessage != nil {
@@ -68,9 +77,13 @@ func ChatDetailToResponse(detail *models.ChatDetail) *ChatDetailResponse {
 	chat := ChatToResponse(detail.Chat)
 	if chat != nil {
 		chat.IconURL = detail.IconURL
+		if chat.Type != "dialog" && chat.IconURL != nil {
+			url := avatarurl.ForChat(chat.ID, chat.IconID)
+			chat.IconURL = &url
+		}
 		chat.IsOnline = detail.IsOnline
 	}
-	response := &ChatDetailResponse{Chat: chat, Role: detail.Role}
+	response := &ChatDetailResponse{Chat: chat, Role: detail.Role, IsMuted: detail.IsMuted}
 	if chat != nil && chat.Type == "channel" {
 		subscribed := detail.Role != "guest"
 		response.IsSubscribed = &subscribed

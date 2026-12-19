@@ -15,6 +15,10 @@ import (
 
 var fakeHash []byte
 
+type MailSender interface {
+	SendLoginNotification(ctx context.Context, to string, signedInAt time.Time) error
+}
+
 func init() {
 	fakeHash, _ = bcrypt.GenerateFromPassword([]byte("fake"), bcrypt.DefaultCost)
 }
@@ -25,15 +29,17 @@ type AuthUsecaseImpl struct {
 	userRepo    UserRepository
 	profileRepo ProfileRepository
 	sessionRepo SessionRepository
+	mailSender  MailSender
 }
 
-func NewAuthUsecase(userRepo UserRepository, profileRepo ProfileRepository, sessionRepo SessionRepository, baseLog *slog.Logger) *AuthUsecaseImpl {
+func NewAuthUsecase(userRepo UserRepository, profileRepo ProfileRepository, sessionRepo SessionRepository, mailSender MailSender, baseLog *slog.Logger) *AuthUsecaseImpl {
 	return &AuthUsecaseImpl{
 		log: logger.Scope(baseLog, logger.LayerUsecase, logger.ModuleAuth),
 
 		userRepo:    userRepo,
 		profileRepo: profileRepo,
 		sessionRepo: sessionRepo,
+		mailSender:  mailSender,
 	}
 }
 
@@ -75,10 +81,17 @@ func (uc *AuthUsecaseImpl) Login(ctx context.Context, email, password string) (*
 
 	user.Profile = profile
 
-	session, err := uc.sessionRepo.CreateSession(ctx, user.ID, time.Now().Add(models.SessionTTL))
+	signedInAt := time.Now()
+	session, err := uc.sessionRepo.CreateSession(ctx, user.ID, signedInAt.Add(models.SessionTTL))
 	if err != nil {
 		uc.log.ErrorContext(ctx, "failed to create session", logger.Error(err), logger.KeyUserID, user.ID.String())
 		return nil, err
+	}
+
+	if uc.mailSender != nil {
+		if err := uc.mailSender.SendLoginNotification(ctx, user.Email, signedInAt); err != nil {
+			uc.log.WarnContext(ctx, "failed to send login notification", logger.Error(err), logger.KeyUserID, user.ID.String())
+		}
 	}
 
 	uc.log.InfoContext(ctx, "login successful", logger.KeyUserID, user.ID.String())

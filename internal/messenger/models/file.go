@@ -22,3 +22,8 @@ type File struct {
 	SizeBytes int64
 	CreatedAt time.Time
 }
+
+type AvatarContent struct {
+	Type    string
+	Content []byte
+}

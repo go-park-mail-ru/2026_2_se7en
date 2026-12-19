@@ -27,6 +27,9 @@ type profileUsecaseStub struct {
 func (s *profileUsecaseStub) GetProfile(context.Context, uuid.UUID) (*models.User, *models.Profile, error) {
 	return s.user, s.profile, s.getErr
 }
+func (s *profileUsecaseStub) GetAvatarContent(context.Context, uuid.UUID) (*models.AvatarContent, error) {
+	return nil, nil
+}
 func (s *profileUsecaseStub) UpdateProfile(_ context.Context, _ uuid.UUID, params usecaseprofile.UpdateParams) error {
 	s.updateParams = params
 	return s.updateErr

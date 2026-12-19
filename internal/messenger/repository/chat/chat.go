@@ -146,7 +146,7 @@ func (r *ChatRepositoryImpl) GetDialogPeerIDs(ctx context.Context, userID uuid.U
 	return pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
 }
 
-const sqlListUserChats = `
+var sqlListUserChats = `
 	with visible_chats as (
 		select
 			c.id,
@@ -197,7 +197,7 @@ const sqlListUserChats = `
 		left join lateral (
 			select
 				m.id,
-				m.content,
+				` + attachmentSummary("m") + ` as content,
 				m.type,
 				m.created_at
 			from message m

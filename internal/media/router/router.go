@@ -33,7 +33,9 @@ func New(db *postgres.DB, uploadDir string, log *slog.Logger, options ...grpc.Se
 			metrics.UnaryServerInterceptor(),
 		),
 	}, options...)...)
-	mediav1.RegisterFileServiceServer(grpcServer, grpcfile.NewFileDeliveryGrpcImpl(avatarUsecase, fileUsecase, log))
+	files := grpcfile.NewFileDeliveryGrpcImpl(avatarUsecase, fileUsecase, log)
+	files.SetAttachmentStorage(uploadDir, db.Pool())
+	mediav1.RegisterFileServiceServer(grpcServer, files)
 	mux := http.NewServeMux()
 	mediahttp.RegisterRoutes(mux)
 	mux.Handle("/metrics", metrics.Handler())

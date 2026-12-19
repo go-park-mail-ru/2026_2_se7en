@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/postgres"
 	"log/slog"
 
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/grpc/grpcerrors"
@@ -18,9 +19,11 @@ import (
 type FileDeliveryGrpcImpl struct {
 	mediav1.UnimplementedFileServiceServer
 
-	log    *slog.Logger
-	avatar AvatarUsecase
-	files  FileUsecase
+	log          *slog.Logger
+	avatar       AvatarUsecase
+	files        FileUsecase
+	attachments  string
+	attachmentDB postgres.DBPool
 }
 
 func NewFileDeliveryGrpcImpl(avatar AvatarUsecase, files FileUsecase, baseLog *slog.Logger) *FileDeliveryGrpcImpl {

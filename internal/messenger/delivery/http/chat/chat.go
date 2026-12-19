@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"errors"
+	chatrepo "github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/repository/chat"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -34,7 +35,9 @@ type Broadcaster interface {
 }
 
 type ChatDeliveryHttpImpl struct {
-	log *slog.Logger
+	attachments     *chatrepo.ChatRepositoryImpl
+	attachmentFiles AttachmentFiles
+	log             *slog.Logger
 
 	chatUsecase ChatUsecase
 	broadcaster Broadcaster

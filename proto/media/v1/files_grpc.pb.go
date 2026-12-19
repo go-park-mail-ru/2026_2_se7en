@@ -19,6 +19,9 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
+	FileService_UploadAttachment_FullMethodName = "/media.v1.FileService/UploadAttachment"
+	FileService_ReadAttachment_FullMethodName   = "/media.v1.FileService/ReadAttachment"
+	FileService_RemoveAttachment_FullMethodName = "/media.v1.FileService/RemoveAttachment"
 	FileService_UploadAvatar_FullMethodName     = "/media.v1.FileService/UploadAvatar"
 	FileService_GetAvatarContent_FullMethodName = "/media.v1.FileService/GetAvatarContent"
 	FileService_GetFiles_FullMethodName         = "/media.v1.FileService/GetFiles"
@@ -29,6 +32,9 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type FileServiceClient interface {
+	UploadAttachment(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[AttachmentChunk, AttachmentMetadata], error)
+	ReadAttachment(ctx context.Context, in *AttachmentReadRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[AttachmentChunk], error)
+	RemoveAttachment(ctx context.Context, in *AttachmentReadRequest, opts ...grpc.CallOption) (*DeleteFileResponse, error)
 	UploadAvatar(ctx context.Context, in *UploadAvatarRequest, opts ...grpc.CallOption) (*UploadAvatarResponse, error)
 	GetAvatarContent(ctx context.Context, in *GetAvatarContentRequest, opts ...grpc.CallOption) (*GetAvatarContentResponse, error)
 	GetFiles(ctx context.Context, in *BatchGetFilesRequest, opts ...grpc.CallOption) (*BatchGetFilesResponse, error)
@@ -41,6 +47,48 @@ type fileServiceClient struct {
 
 func NewFileServiceClient(cc grpc.ClientConnInterface) FileServiceClient {
 	return &fileServiceClient{cc}
+}
+
+func (c *fileServiceClient) UploadAttachment(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[AttachmentChunk, AttachmentMetadata], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &FileService_ServiceDesc.Streams[0], FileService_UploadAttachment_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[AttachmentChunk, AttachmentMetadata]{ClientStream: stream}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type FileService_UploadAttachmentClient = grpc.ClientStreamingClient[AttachmentChunk, AttachmentMetadata]
+
+func (c *fileServiceClient) ReadAttachment(ctx context.Context, in *AttachmentReadRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[AttachmentChunk], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &FileService_ServiceDesc.Streams[1], FileService_ReadAttachment_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[AttachmentReadRequest, AttachmentChunk]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type FileService_ReadAttachmentClient = grpc.ServerStreamingClient[AttachmentChunk]
+
+func (c *fileServiceClient) RemoveAttachment(ctx context.Context, in *AttachmentReadRequest, opts ...grpc.CallOption) (*DeleteFileResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeleteFileResponse)
+	err := c.cc.Invoke(ctx, FileService_RemoveAttachment_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (c *fileServiceClient) UploadAvatar(ctx context.Context, in *UploadAvatarRequest, opts ...grpc.CallOption) (*UploadAvatarResponse, error) {
@@ -87,6 +135,9 @@ func (c *fileServiceClient) DeleteFile(ctx context.Context, in *DeleteFileReques
 // All implementations must embed UnimplementedFileServiceServer
 // for forward compatibility.
 type FileServiceServer interface {
+	UploadAttachment(grpc.ClientStreamingServer[AttachmentChunk, AttachmentMetadata]) error
+	ReadAttachment(*AttachmentReadRequest, grpc.ServerStreamingServer[AttachmentChunk]) error
+	RemoveAttachment(context.Context, *AttachmentReadRequest) (*DeleteFileResponse, error)
 	UploadAvatar(context.Context, *UploadAvatarRequest) (*UploadAvatarResponse, error)
 	GetAvatarContent(context.Context, *GetAvatarContentRequest) (*GetAvatarContentResponse, error)
 	GetFiles(context.Context, *BatchGetFilesRequest) (*BatchGetFilesResponse, error)
@@ -101,6 +152,15 @@ type FileServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedFileServiceServer struct{}
 
+func (UnimplementedFileServiceServer) UploadAttachment(grpc.ClientStreamingServer[AttachmentChunk, AttachmentMetadata]) error {
+	return status.Errorf(codes.Unimplemented, "method UploadAttachment not implemented")
+}
+func (UnimplementedFileServiceServer) ReadAttachment(*AttachmentReadRequest, grpc.ServerStreamingServer[AttachmentChunk]) error {
+	return status.Errorf(codes.Unimplemented, "method ReadAttachment not implemented")
+}
+func (UnimplementedFileServiceServer) RemoveAttachment(context.Context, *AttachmentReadRequest) (*DeleteFileResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RemoveAttachment not implemented")
+}
 func (UnimplementedFileServiceServer) UploadAvatar(context.Context, *UploadAvatarRequest) (*UploadAvatarResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method UploadAvatar not implemented")
 }
@@ -132,6 +192,42 @@ func RegisterFileServiceServer(s grpc.ServiceRegistrar, srv FileServiceServer) {
 		t.testEmbeddedByValue()
 	}
 	s.RegisterService(&FileService_ServiceDesc, srv)
+}
+
+func _FileService_UploadAttachment_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(FileServiceServer).UploadAttachment(&grpc.GenericServerStream[AttachmentChunk, AttachmentMetadata]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type FileService_UploadAttachmentServer = grpc.ClientStreamingServer[AttachmentChunk, AttachmentMetadata]
+
+func _FileService_ReadAttachment_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(AttachmentReadRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(FileServiceServer).ReadAttachment(m, &grpc.GenericServerStream[AttachmentReadRequest, AttachmentChunk]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type FileService_ReadAttachmentServer = grpc.ServerStreamingServer[AttachmentChunk]
+
+func _FileService_RemoveAttachment_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AttachmentReadRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(FileServiceServer).RemoveAttachment(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: FileService_RemoveAttachment_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(FileServiceServer).RemoveAttachment(ctx, req.(*AttachmentReadRequest))
+	}
+	return interceptor(ctx, in, info, handler)
 }
 
 func _FileService_UploadAvatar_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
@@ -214,6 +310,10 @@ var FileService_ServiceDesc = grpc.ServiceDesc{
 	HandlerType: (*FileServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{
+			MethodName: "RemoveAttachment",
+			Handler:    _FileService_RemoveAttachment_Handler,
+		},
+		{
 			MethodName: "UploadAvatar",
 			Handler:    _FileService_UploadAvatar_Handler,
 		},
@@ -230,6 +330,17 @@ var FileService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _FileService_DeleteFile_Handler,
 		},
 	},
-	Streams:  []grpc.StreamDesc{},
+	Streams: []grpc.StreamDesc{
+		{
+			StreamName:    "UploadAttachment",
+			Handler:       _FileService_UploadAttachment_Handler,
+			ClientStreams: true,
+		},
+		{
+			StreamName:    "ReadAttachment",
+			Handler:       _FileService_ReadAttachment_Handler,
+			ServerStreams: true,
+		},
+	},
 	Metadata: "proto/media/v1/files.proto",
 }

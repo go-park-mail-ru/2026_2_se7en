@@ -250,12 +250,29 @@ func (d *ChatDeliveryHttpImpl) HandleCreateMessage(w http.ResponseWriter, r *htt
 		return httperrors.NewBadRequest("Invalid id", []httperrors.ErrorDetail{{Field: "id", Reason: "id must be a valid UUID"}})
 	}
 
-	result, usecaseErr := d.chatUsecase.CreateMessage(r.Context(), userID, chatID, req.ReplyToMessageID, req.StickerID, req.Content, req.Type)
-	if usecaseErr != nil {
-		return mapChatError(usecaseErr)
+	var result *models.Message
+	var usecaseErr error
+	created := true
+	if req.Type == "attachment" {
+		result, created, usecaseErr = d.attachments.CreateAttachmentMessage(r.Context(), userID, chatID, models.AttachmentSubmission{
+			ClientID: req.ClientMessageID, Uploads: req.UploadIDs, Content: req.Content, ReplyID: req.ReplyToMessageID,
+		})
+		if usecaseErr != nil {
+			attachmentError(w, usecaseErr)
+			return nil
+		}
+	} else {
+		result, usecaseErr = d.chatUsecase.CreateMessage(r.Context(), userID, chatID, req.ReplyToMessageID, req.StickerID, req.Content, req.Type)
+		if usecaseErr != nil {
+			return mapChatError(usecaseErr)
+		}
 	}
 
 	response := MessageToResponse(*result)
+	if !created {
+		httpjson.WriteJSON(w, http.StatusCreated, response)
+		return nil
+	}
 	broadcastResponse := response
 	if response.ReplyTo != nil {
 		broadcastResponse.ReplyTo = &MessageReplyResponse{ID: response.ReplyTo.ID}
@@ -297,7 +314,14 @@ func (d *ChatDeliveryHttpImpl) HandleUpdateMessage(w http.ResponseWriter, r *htt
 		return httperrors.NewBadRequest("Invalid id", []httperrors.ErrorDetail{{Field: invalidField, Reason: "id must be a valid UUID"}})
 	}
 
-	message, changed, err := d.chatUsecase.UpdateMessage(r.Context(), userID, chatID, messageID, req.Content)
+	var message *models.Message
+	var changed bool
+	var err error
+	if req.AttachmentCaption {
+		message, changed, err = d.attachments.UpdateMessage(r.Context(), userID, chatID, messageID, strings.TrimSpace(req.Content))
+	} else {
+		message, changed, err = d.chatUsecase.UpdateMessage(r.Context(), userID, chatID, messageID, req.Content)
+	}
 	if err != nil {
 		return mapChatError(err)
 	}

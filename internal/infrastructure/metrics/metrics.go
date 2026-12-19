@@ -101,6 +101,8 @@ type statusResponseWriter struct {
 	wroteHeader bool
 }
 
+func (rw *statusResponseWriter) Unwrap() http.ResponseWriter { return rw.ResponseWriter }
+
 func (rw *statusResponseWriter) WriteHeader(code int) {
 	if rw.wroteHeader {
 		return

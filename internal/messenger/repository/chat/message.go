@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/apperrors"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
@@ -64,7 +65,7 @@ func (r *ChatRepositoryImpl) GetMessageComments(ctx context.Context, userID, cha
 func (r *ChatRepositoryImpl) listMessages(ctx context.Context, userID uuid.UUID, chatID *uuid.UUID, limit int, before, after *uuid.UUID, search string, fromUnread bool, replyTo *uuid.UUID) ([]models.Message, error) {
 	r.log.DebugContext(ctx, "database operation", logger.KeyOperation, "GetListMessages", slog.Any(logger.KeyTargetID, userID), slog.Any(logger.KeyChatID, chatID))
 
-	const query = `
+	query := `
 		with visible_chats as (
 			select c.id, c.type, c.name, member.channel_read_at, member.channel_read_id
 			from chat c
@@ -102,7 +103,7 @@ func (r *ChatRepositoryImpl) listMessages(ctx context.Context, userID uuid.UUID,
 			(m.deleted_at is not null or hidden.message_id is not null),
 			(m.deleted_at is null and hidden.message_id is not null),
 			coalesce(reply.id::text, ''), coalesce(reply.user_id::text, ''),
-			case when reply.deleted_at is null and hidden_reply.message_id is null then reply.content end,
+			case when reply.deleted_at is null and hidden_reply.message_id is null then ` + attachmentSummary("reply") + ` end,
 			(reply.deleted_at is not null or hidden_reply.message_id is not null),
 			case when $2::uuid is null then c.name else '' end,
 			peer.user_id,
@@ -189,17 +190,26 @@ func (r *ChatRepositoryImpl) listMessages(ctx context.Context, userID uuid.UUID,
 	if err != nil {
 		r.log.ErrorContext(ctx, "ReadRows failed", logger.Error(err))
 	}
-	return items, apperrors.WrapDatabase(err)
+	if err != nil {
+		return nil, apperrors.WrapDatabase(err)
+	}
+	rows.Close()
+	return items, r.loadAttachments(ctx, items)
 }
 
 func (r *ChatRepositoryImpl) CreateMessage(ctx context.Context, userID, chatID uuid.UUID, replyToMessageID, stickerID *uuid.UUID, content *string, messageType string) (*models.Message, error) {
+	message, _, err := r.createMessage(ctx, userID, chatID, replyToMessageID, stickerID, content, messageType, nil)
+	return message, err
+}
+
+func (r *ChatRepositoryImpl) createMessage(ctx context.Context, userID, chatID uuid.UUID, replyToMessageID, stickerID *uuid.UUID, content *string, messageType string, submission *models.AttachmentSubmission) (*models.Message, bool, error) {
 	r.log.DebugContext(ctx, "database operation", logger.KeyOperation, "CreateMessage", slog.Any(logger.KeyTargetID, userID), slog.Any(logger.KeyChatID, chatID))
 
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		r.log.ErrorContext(ctx, "CreateMessage failed", logger.Error(err))
 
-		return nil, apperrors.WrapDatabase(err)
+		return nil, false, apperrors.WrapDatabase(err)
 	}
 
 	defer tx.Rollback(ctx)
@@ -218,39 +228,69 @@ func (r *ChatRepositoryImpl) CreateMessage(ctx context.Context, userID, chatID u
 	`
 	err = tx.QueryRow(ctx, findMemberChat, userID, chatID).Scan(&chatType, &actorRole)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, models.ErrChatNotFound
+		return nil, false, models.ErrChatNotFound
 	}
 
 	if err != nil {
 		r.log.ErrorContext(ctx, "CreateMessage failed", logger.Error(err))
 
-		return nil, apperrors.WrapDatabase(err)
+		return nil, false, apperrors.WrapDatabase(err)
 	}
 
+	if submission != nil {
+		if chatType == models.ChatTypeChannel && replyToMessageID != nil {
+			return nil, false, models.ErrInvalidChatOperation
+		}
+		existing, err := r.findAttachmentRequest(ctx, tx, userID, chatID, submission)
+		if err != nil {
+			return nil, false, err
+		}
+		if existing != uuid.Nil {
+			var message models.Message
+			var deleted bool
+			err = tx.QueryRow(ctx, `select id,user_id,chat_id,type,content,created_at,updated_at,deleted_at is not null or
+     exists(select 1 from message_hidden_for_user where message_id=message.id and user_id=$2)
+     from message where id=$1`, existing, userID).Scan(&message.ID, &message.UserID, &message.ChatID, &message.Type, &message.Content, &message.CreatedAt, &message.UpdatedAt, &deleted)
+			if err != nil {
+				return nil, false, apperrors.WrapDatabase(err)
+			}
+			if deleted {
+				return nil, false, models.ErrMessageNotFound
+			}
+			if err = tx.Commit(ctx); err != nil {
+				return nil, false, apperrors.WrapDatabase(err)
+			}
+			items := []models.Message{message}
+			if err = r.loadAttachments(ctx, items); err != nil {
+				return nil, false, err
+			}
+			return &items[0], false, nil
+		}
+	}
 	if chatType == models.ChatTypeChannel {
 		if replyToMessageID == nil {
 			if actorRole != models.ChatRoleCreator && actorRole != models.ChatRoleAdmin {
-				return nil, models.ErrChatPermissionDenied
+				return nil, false, models.ErrChatPermissionDenied
 			}
 		} else {
 			var commentsEnabled bool
 			if err := tx.QueryRow(ctx, `select comments_enabled from chat where id = $1`, chatID).Scan(&commentsEnabled); err != nil {
-				return nil, apperrors.WrapDatabase(err)
+				return nil, false, apperrors.WrapDatabase(err)
 			}
 			if !commentsEnabled {
-				return nil, models.ErrChatPermissionDenied
+				return nil, false, models.ErrChatPermissionDenied
 			}
 		}
 	}
 
 	var replyPreview *models.MessageReplyPreview
 	if replyToMessageID != nil {
-		const getReplyPreview = `
+		getReplyPreview := `
 		select reply.id, reply.user_id,
 				case when reply.deleted_at is not null or exists (
 					select 1 from message_hidden_for_user hidden
 					where hidden.message_id = reply.id and hidden.user_id = $3
-				) then null else reply.content end,
+				) then null else ` + attachmentSummary("reply") + ` end,
 				(reply.deleted_at is not null or exists (
 					select 1 from message_hidden_for_user hidden
 					where hidden.message_id = reply.id and hidden.user_id = $3
@@ -268,13 +308,13 @@ func (r *ChatRepositoryImpl) CreateMessage(ctx context.Context, userID, chatID u
 			&preview.IsDeleted,
 		)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, models.ErrMessageNotFound
+			return nil, false, models.ErrMessageNotFound
 		}
 
 		if err != nil {
 			r.log.ErrorContext(ctx, "CreateMessage failed", logger.Error(err))
 
-			return nil, apperrors.WrapDatabase(err)
+			return nil, false, apperrors.WrapDatabase(err)
 		}
 		replyPreview = preview
 	}
@@ -292,26 +332,34 @@ func (r *ChatRepositoryImpl) CreateMessage(ctx context.Context, userID, chatID u
 	if err != nil {
 		r.log.ErrorContext(ctx, "CreateMessage failed", logger.Error(err))
 
-		return nil, apperrors.WrapDatabase(err)
+		return nil, false, apperrors.WrapDatabase(err)
 	}
 	if insertedReplyToID != "" {
 		id, parseErr := uuid.Parse(insertedReplyToID)
 		if parseErr != nil {
 			r.log.ErrorContext(ctx, "CreateMessage failed", logger.Error(parseErr))
-			return nil, apperrors.WrapDatabase(parseErr)
+			return nil, false, apperrors.WrapDatabase(parseErr)
 		}
 		msgDB.ReplyToMessageID = &id
 	}
 
+	var attachments []models.Attachment
+	if submission != nil {
+		attachments, err = attachUploads(ctx, tx, userID, chatID, msgDB.ID, submission)
+		if err != nil {
+			return nil, false, err
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		r.log.ErrorContext(ctx, "CreateMessage failed", logger.Error(err))
 
-		return nil, apperrors.WrapDatabase(err)
+		return nil, false, apperrors.WrapDatabase(err)
 	}
 
 	msg := MessageDBToModel(&msgDB)
 	msg.ReplyTo = replyPreview
-	return &msg, nil
+	msg.Attachments = attachments
+	return &msg, true, nil
 }
 
 func (r *ChatRepositoryImpl) MarkMessageRead(ctx context.Context, userID, chatID, messageID uuid.UUID) (bool, error) {
@@ -439,20 +487,23 @@ func (r *ChatRepositoryImpl) UpdateMessage(
 	if db.IsDeleted {
 		return nil, false, models.ErrMessageNotFound
 	}
-	if db.Type != "text" || db.Content == nil {
+	if (db.Type != "text" && db.Type != "attachment") || (db.Type == "text" && strings.TrimSpace(content) == "") {
 		return nil, false, models.ErrInvalidChatOperation
 	}
-	if *db.Content == content {
+	if (db.Content == nil && content == "") || (db.Content != nil && *db.Content == content) {
 		if err := tx.Commit(ctx); err != nil {
 			return nil, false, apperrors.WrapDatabase(err)
 		}
 		message := MessageDBToModel(db)
-		return &message, false, nil
+		items := []models.Message{message}
+		return &items[0], false, r.loadAttachments(ctx, items)
 	}
 
 	const saveEdit = `insert into message_edit (message_id, content) values ($1, $2)`
-	if _, err := tx.Exec(ctx, saveEdit, messageID, *db.Content); err != nil {
-		return nil, false, apperrors.WrapDatabase(err)
+	if db.Content != nil && *db.Content != "" {
+		if _, err := tx.Exec(ctx, saveEdit, messageID, *db.Content); err != nil {
+			return nil, false, apperrors.WrapDatabase(err)
+		}
 	}
 
 	const updateMessage = `
@@ -474,8 +525,8 @@ func (r *ChatRepositoryImpl) UpdateMessage(
 		return nil, false, apperrors.WrapDatabase(err)
 	}
 
-	message := MessageDBToModel(&updated)
-	return &message, true, nil
+	items := []models.Message{MessageDBToModel(&updated)}
+	return &items[0], true, r.loadAttachments(ctx, items)
 }
 
 func (r *ChatRepositoryImpl) DeleteMessage(
@@ -536,6 +587,11 @@ func (r *ChatRepositoryImpl) DeleteMessage(
 			return nil, false, apperrors.WrapDatabase(err)
 		}
 		db.IsDeleted = true
+		if db.Type == "attachment" {
+			if _, err := tx.Exec(ctx, "update attachment set deleted_at=now() where message_id=$1 and deleted_at is null", messageID); err != nil {
+				return nil, false, apperrors.WrapDatabase(err)
+			}
+		}
 		db.DeletedForMe = false
 		db.Content = nil
 		db.StickerID = nil

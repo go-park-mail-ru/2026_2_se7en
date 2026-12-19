@@ -48,5 +48,9 @@ func RegisterRoutes(mux *http.ServeMux, deps RouterDependencies) {
 	mux.Handle("POST /chats/{id}/messages", deps.AuthMiddleware(httpjson.NewJSONDecoder(deps.Chat.HandleCreateMessage, deps.Logger)))
 	mux.Handle("PATCH /chats/{id}/messages/{message_id}", deps.AuthMiddleware(httpjson.NewJSONDecoder(deps.Chat.HandleUpdateMessage, deps.Logger)))
 	mux.Handle("DELETE /chats/{id}/messages/{message_id}", deps.AuthMiddleware(http.HandlerFunc(deps.Chat.HandleDeleteMessage)))
+	mux.Handle("POST /chats/{id}/uploads", deps.AuthMiddleware(http.HandlerFunc(deps.Chat.HandleUploadAttachment)))
+	mux.Handle("GET /chats/{id}/attachments", deps.AuthMiddleware(http.HandlerFunc(deps.Chat.HandleListAttachments)))
+	mux.Handle("GET /chats/{id}/attachments/{attachment_id}", deps.AuthMiddleware(http.HandlerFunc(deps.Chat.HandleReadAttachment)))
+	mux.Handle("GET /chats/{id}/attachments/{attachment_id}/preview", deps.AuthMiddleware(http.HandlerFunc(deps.Chat.HandleReadAttachment)))
 	mux.Handle("GET /ws", deps.AuthMiddleware(http.HandlerFunc(deps.WebSocket.HandleWS)))
 }

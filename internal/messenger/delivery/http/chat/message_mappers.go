@@ -8,9 +8,11 @@ import (
 func MessageToResponse(message models.Message) MessageResponse {
 	content := message.Content
 	stickerID := message.StickerID
+	attachments := message.Attachments
 	if message.IsDeleted {
 		content = nil
 		stickerID = nil
+		attachments = nil
 	}
 	var replyTo *MessageReplyResponse
 	if message.ReplyTo != nil {
@@ -30,6 +32,7 @@ func MessageToResponse(message models.Message) MessageResponse {
 	}
 
 	return MessageResponse{
+		Attachments:   attachments,
 		ID:            message.ID,
 		UserID:        message.UserID,
 		ChatID:        message.ChatID,

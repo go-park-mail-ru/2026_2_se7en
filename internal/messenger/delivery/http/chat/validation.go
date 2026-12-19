@@ -75,6 +75,26 @@ func (r *AddMemberRequest) IsValid() []httperrors.ErrorDetail {
 }
 
 func (r *CreateMessageRequest) IsValid() []httperrors.ErrorDetail {
+	if r.Type == "attachment" {
+		if r.ClientMessageID == uuid.Nil || len(r.UploadIDs) < 1 || len(r.UploadIDs) > 10 || r.StickerID != nil || (r.ReplyToMessageID != nil && *r.ReplyToMessageID == uuid.Nil) {
+			return []httperrors.ErrorDetail{{Field: "upload_ids", Reason: "Invalid attachment message"}}
+		}
+		seen := map[uuid.UUID]bool{}
+		for _, id := range r.UploadIDs {
+			if id == uuid.Nil || seen[id] {
+				return []httperrors.ErrorDetail{{Field: "upload_ids", Reason: "Upload IDs must be unique"}}
+			}
+			seen[id] = true
+		}
+		if r.Content != nil {
+			return (&UpdateMessageRequest{Content: *r.Content, AttachmentCaption: true}).IsValid()
+		}
+		return nil
+	}
+	if len(r.UploadIDs) > 0 || r.ClientMessageID != uuid.Nil {
+		return []httperrors.ErrorDetail{{Field: "upload_ids", Reason: "Attachments require type attachment"}}
+	}
+
 	if r.ReplyToMessageID != nil && *r.ReplyToMessageID == uuid.Nil {
 		return []httperrors.ErrorDetail{{Field: "reply_to_message_id", Reason: "invalid reply_to_message_id"}}
 	}

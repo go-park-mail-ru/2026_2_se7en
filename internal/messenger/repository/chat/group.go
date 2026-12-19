@@ -258,8 +258,9 @@ func (r *ChatRepositoryImpl) AddMember(ctx context.Context, userID, chatID, newU
 	}
 
 	return &models.ChatMember{
-		UserID: newUserID,
-		Role:   "member",
+		UserID:   newUserID,
+		Role:     "member",
+		ChatType: chatType,
 	}, nil
 }
 
@@ -383,18 +384,8 @@ func (r *ChatRepositoryImpl) UpdateMemberRole(ctx context.Context, userID, chatI
 		return nil, models.ErrChatPermissionDenied
 	}
 
-	const updateRole = `
-		update user_in_chat member
-		set role_id = role.id,
-			updated_at = now()
-		from chat_role role
-		where member.chat_id = $1
-			and member.user_id = $2
-			and member.deleted_at is null
-			and role.type = $3
-	`
-	if _, err := tx.Exec(ctx, updateRole, chatID, targetID, newRole); err != nil {
-		return nil, apperrors.WrapDatabase(err)
+	if err := setMemberRole(ctx, tx, chatID, targetID, newRole); err != nil {
+		return nil, err
 	}
 
 	if err := tx.Commit(ctx); err != nil {
@@ -405,6 +396,59 @@ func (r *ChatRepositoryImpl) UpdateMemberRole(ctx context.Context, userID, chatI
 		UserID: targetID,
 		Role:   newRole,
 	}, nil
+}
+
+func (r *ChatRepositoryImpl) ChangeGroupCreator(ctx context.Context, userID, chatID, targetID uuid.UUID, leave bool) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return apperrors.WrapDatabase(err)
+	}
+	defer tx.Rollback(ctx)
+
+	chatType, actorRole, err := activeRole(ctx, tx, userID, chatID)
+	if err != nil {
+		return err
+	}
+	if chatType != models.ChatTypeGroup {
+		return models.ErrInvalidChatOperation
+	}
+	if actorRole != models.ChatRoleCreator || userID == targetID {
+		return models.ErrChatPermissionDenied
+	}
+
+	if err := setMemberRole(ctx, tx, chatID, targetID, "creator"); err != nil {
+		return err
+	}
+	if leave {
+		err = removeCommunityMember(ctx, tx, chatID, userID)
+	} else {
+		err = setMemberRole(ctx, tx, chatID, userID, "member")
+	}
+	if err != nil {
+		return err
+	}
+	return apperrors.WrapDatabase(tx.Commit(ctx))
+}
+
+func setMemberRole(ctx context.Context, tx pgx.Tx, chatID, targetID uuid.UUID, newRole string) error {
+	const updateRole = `
+		update user_in_chat member
+		set role_id = role.id,
+			updated_at = now()
+		from chat_role role
+		where member.chat_id = $1
+			and member.user_id = $2
+			and member.deleted_at is null
+			and role.type = $3
+	`
+	updated, err := tx.Exec(ctx, updateRole, chatID, targetID, newRole)
+	if err != nil {
+		return apperrors.WrapDatabase(err)
+	}
+	if updated.RowsAffected() == 0 {
+		return models.ErrChatMemberNotFound
+	}
+	return nil
 }
 
 func (r *ChatRepositoryImpl) RemoveMember(ctx context.Context, userID, chatID, targetID uuid.UUID) error {
@@ -447,6 +491,13 @@ func (r *ChatRepositoryImpl) RemoveMember(ctx context.Context, userID, chatID, t
 		return models.ErrChatPermissionDenied
 	}
 
+	if err := removeCommunityMember(ctx, tx, chatID, targetID); err != nil {
+		return err
+	}
+	return apperrors.WrapDatabase(tx.Commit(ctx))
+}
+
+func removeCommunityMember(ctx context.Context, tx pgx.Tx, chatID, targetID uuid.UUID) error {
 	const removeMember = `
 		update user_in_chat
 		set deleted_at = now(),
@@ -455,8 +506,12 @@ func (r *ChatRepositoryImpl) RemoveMember(ctx context.Context, userID, chatID, t
 			and user_id = $2
 			and deleted_at is null
 	`
-	if _, err := tx.Exec(ctx, removeMember, chatID, targetID); err != nil {
+	removed, err := tx.Exec(ctx, removeMember, chatID, targetID)
+	if err != nil {
 		return apperrors.WrapDatabase(err)
+	}
+	if removed.RowsAffected() == 0 {
+		return models.ErrChatMemberNotFound
 	}
 
 	const updateCount = `
@@ -466,10 +521,6 @@ func (r *ChatRepositoryImpl) RemoveMember(ctx context.Context, userID, chatID, t
 		where id = $1
 	`
 	if _, err := tx.Exec(ctx, updateCount, chatID); err != nil {
-		return apperrors.WrapDatabase(err)
-	}
-
-	if err := tx.Commit(ctx); err != nil {
 		return apperrors.WrapDatabase(err)
 	}
 	return nil

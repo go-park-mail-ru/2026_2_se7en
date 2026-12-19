@@ -26,6 +26,11 @@ type UpdateMemberRoleRequest struct {
 	Role string `json:"role" enums:"admin,member"`
 }
 
+type ChangeGroupCreatorRequest struct {
+	UserID uuid.UUID `json:"user_id" format:"uuid"`
+	Leave  bool      `json:"leave"`
+}
+
 type MemberProfileResponse struct {
 	ID        uuid.UUID  `json:"id" format:"uuid"`
 	IconID    *uuid.UUID `json:"icon_id,omitempty" format:"uuid"`

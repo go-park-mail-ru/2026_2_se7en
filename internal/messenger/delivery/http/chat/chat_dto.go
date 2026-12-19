@@ -6,7 +6,13 @@ import (
 )
 
 type ChatActivityPayload struct {
-	ChatID uuid.UUID `json:"chat_id" format:"uuid"`
+	ChatID     uuid.UUID            `json:"chat_id" format:"uuid"`
+	NewMessage *ChatActivityMessage `json:"new_message,omitempty"`
+}
+
+type ChatActivityMessage struct {
+	MessageID uuid.UUID `json:"message_id" format:"uuid"`
+	UserID    uuid.UUID `json:"user_id" format:"uuid"`
 }
 
 type MessagePreviewResponse struct {
@@ -29,6 +35,7 @@ type ChatItemResponse struct {
 	UpdatedAt    time.Time               `json:"updated_at" format:"date-time"`
 	LastMessage  *MessagePreviewResponse `json:"last_message,omitempty"`
 	UnreadCount  int                     `json:"unread_count"`
+	IsMuted      bool                    `json:"is_muted"`
 }
 
 type ListChatsResponse struct {
@@ -51,7 +58,17 @@ type ChatResponse struct {
 	DeletedAt    *time.Time `json:"deleted_at,omitempty" format:"date-time"`
 }
 
+type SetChatMuteRequest struct {
+	IsMuted *bool `json:"is_muted"`
+}
+
+type ChatMuteResponse struct {
+	ChatID  uuid.UUID `json:"chat_id" format:"uuid"`
+	IsMuted bool      `json:"is_muted"`
+}
+
 type ChatDetailResponse struct {
+	IsMuted      bool          `json:"is_muted"`
 	IsPublic     *bool         `json:"is_public,omitempty"`
 	IsSubscribed *bool         `json:"is_subscribed,omitempty"`
 	Link         string        `json:"link,omitempty"`

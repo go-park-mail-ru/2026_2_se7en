@@ -31,6 +31,7 @@ create table if not exists user_in_chat (
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
     deleted_at timestamptz,
+    is_muted boolean not null default false,
     channel_read_at timestamptz,
     channel_read_id uuid constraint chk_channel_read_position
         check ((channel_read_at is null) = (channel_read_id is null))

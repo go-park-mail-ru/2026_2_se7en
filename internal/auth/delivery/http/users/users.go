@@ -32,7 +32,7 @@ func NewUsersDeliveryHttpImpl(usersUsecase UsersUsecase, baseLog *slog.Logger) *
 // @Tags users
 // @Produce json
 // @Security SessionCookie
-// @Param q query string true "Часть никнейма"
+// @Param q query string true "Имя, фамилия или часть никнейма"
 // @Param limit query int false "Размер страницы (1-50)" default(20)
 // @Param offset query int false "Смещение страницы" default(0)
 // @Success 200 {object} UsersListResponse

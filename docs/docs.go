@@ -556,6 +556,23 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "models.RegistrationChallenge": {
+                "properties": {
+                    "email": {
+                        "type": "string"
+                    },
+                    "expires_at": {
+                        "type": "string"
+                    },
+                    "registration_id": {
+                        "type": "string"
+                    },
+                    "resend_at": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "profile.AvatarResponse": {
                 "properties": {
                     "icon_url": {
@@ -666,6 +683,14 @@ const docTemplate = `{
                 },
                 "type": "object"
             },
+            "register.ChallengeRequest": {
+                "properties": {
+                    "registration_id": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "register.ProfileResponse": {
                 "properties": {
                     "bio": {
@@ -736,6 +761,17 @@ const docTemplate = `{
                     },
                     "profile": {
                         "$ref": "#/components/schemas/register.ProfileResponse"
+                    }
+                },
+                "type": "object"
+            },
+            "register.VerifyRequest": {
+                "properties": {
+                    "code": {
+                        "type": "string"
+                    },
+                    "registration_id": {
+                        "type": "string"
                     }
                 },
                 "type": "object"
@@ -1007,18 +1043,133 @@ const docTemplate = `{
         },
         "/auth/register": {
             "post": {
-                "description": "Регистрация нового пользователя с автоматическим входом",
                 "requestBody": {
                     "content": {
                         "application/json": {
                             "schema": {
                                 "$ref": "#/components/schemas/register.RegisterRequest",
                                 "summary": "request",
-                                "description": "Данные для регистрации"
+                                "description": "Registration data"
                             }
                         }
                     },
-                    "description": "Данные для регистрации",
+                    "description": "Registration data",
+                    "required": true
+                },
+                "responses": {
+                    "202": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/models.RegistrationChallenge"
+                                }
+                            }
+                        },
+                        "description": "Accepted"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httperrors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httperrors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Conflict"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httperrors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Too Many Requests"
+                    },
+                    "503": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httperrors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Service Unavailable"
+                    }
+                },
+                "summary": "Start registration email verification",
+                "tags": [
+                    "auth"
+                ]
+            }
+        },
+        "/auth/register/resend": {
+            "post": {
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/register.ChallengeRequest",
+                                "summary": "request",
+                                "description": "Registration challenge"
+                            }
+                        }
+                    },
+                    "description": "Registration challenge",
+                    "required": true
+                },
+                "responses": {
+                    "202": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/models.RegistrationChallenge"
+                                }
+                            }
+                        },
+                        "description": "Accepted"
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/httperrors.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Too Many Requests"
+                    }
+                },
+                "summary": "Resend registration verification code",
+                "tags": [
+                    "auth"
+                ]
+            }
+        },
+        "/auth/register/verify": {
+            "post": {
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/register.VerifyRequest",
+                                "summary": "request",
+                                "description": "Verification code"
+                            }
+                        }
+                    },
+                    "description": "Verification code",
                     "required": true
                 },
                 "responses": {
@@ -1051,19 +1202,9 @@ const docTemplate = `{
                             }
                         },
                         "description": "Conflict"
-                    },
-                    "500": {
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/httperrors.ErrorResponse"
-                                }
-                            }
-                        },
-                        "description": "Internal Server Error"
                     }
                 },
-                "summary": "Регистрация пользователя",
+                "summary": "Confirm registration and create a session",
                 "tags": [
                     "auth"
                 ]

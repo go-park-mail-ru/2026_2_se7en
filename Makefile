@@ -9,7 +9,7 @@ coverage:
 	go tool cover -func=$(COVERAGE_FILE)
 
 generate_swagger:
-	$(SWAG) init -g cmd/server/main.go --v3.1 -o ./docs
+	$(SWAG) init -g cmd/auth/main.go --v3.1 -o ./docs
 
 generate_proto:
 	$(PROTOC) -I . \

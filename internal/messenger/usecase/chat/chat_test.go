@@ -62,6 +62,14 @@ func (m *mockChatRepo) GetActiveMemberIDs(context.Context, uuid.UUID) ([]uuid.UU
 	return m.activeIDs, m.err
 }
 
+func (m *mockChatRepo) GetChatNotificationRecipients(context.Context, uuid.UUID) ([]models.ChatNotificationRecipient, error) {
+	return nil, m.err
+}
+
+func (m *mockChatRepo) SetChatMuted(context.Context, uuid.UUID, uuid.UUID, bool) error {
+	return m.err
+}
+
 func (m *mockChatRepo) GetDialogPeerIDs(context.Context, uuid.UUID) ([]uuid.UUID, error) {
 	return nil, m.err
 }
@@ -136,6 +144,11 @@ func (m *mockChatRepo) AddMember(ctx context.Context, userID, chatID, newUserID 
 func (m *mockChatRepo) UpdateMemberRole(ctx context.Context, userID, chatID, targetID uuid.UUID, role string) (*models.ChatMember, error) {
 	m.called = true
 	return m.member, m.err
+}
+
+func (m *mockChatRepo) ChangeGroupCreator(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, bool) error {
+	m.called = true
+	return m.err
 }
 
 func (m *mockChatRepo) RemoveMember(ctx context.Context, userID, chatID, targetID uuid.UUID) error {

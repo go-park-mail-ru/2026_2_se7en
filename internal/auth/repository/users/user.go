@@ -88,17 +88,19 @@ func (r *UsersRepositoryImpl) CreateUser(ctx context.Context, email, passwordHas
 func (r *UsersRepositoryImpl) CreateUserProfileAndSession(ctx context.Context, user *models.User, passwordHash string, expiresAt time.Time) (*models.UserWithSession, error) {
 	r.log.DebugContext(ctx, "database operation", logger.KeyOperation, "CreateUserProfileAndSession")
 
-	tx, err := r.pool.Begin(ctx)
-	if err != nil {
-		r.log.ErrorContext(ctx, "CreateUserProfileAndSession failed", logger.Error(err))
-
-		return nil, apperrors.WrapDatabase(err)
+	transaction, shared := tx.FromContext(ctx)
+	var err error
+	if !shared {
+		transaction, err = r.pool.Begin(ctx)
+		if err != nil {
+			return nil, apperrors.WrapDatabase(err)
+		}
+		defer transaction.Rollback(ctx)
 	}
-	defer tx.Rollback(ctx)
 
 	const createUser = `insert into app_user (email, password_hash, phone_number) values ($1, $2, $3) returning id, email, password_hash, phone_number, created_at, updated_at, deleted_at`
 	var userDB UserDB
-	err = tx.QueryRow(ctx, createUser, user.Email, passwordHash, user.PhoneNumber).Scan(&userDB.ID, &userDB.Email, &userDB.PasswordHash, &userDB.PhoneNumber, &userDB.CreatedAt, &userDB.UpdatedAt, &userDB.DeletedAt)
+	err = transaction.QueryRow(ctx, createUser, user.Email, passwordHash, user.PhoneNumber).Scan(&userDB.ID, &userDB.Email, &userDB.PasswordHash, &userDB.PhoneNumber, &userDB.CreatedAt, &userDB.UpdatedAt, &userDB.DeletedAt)
 	if err != nil {
 		r.log.ErrorContext(ctx, "CreateUserProfileAndSession failed", logger.Error(err))
 
@@ -111,7 +113,7 @@ func (r *UsersRepositoryImpl) CreateUserProfileAndSession(ctx context.Context, u
 
 	const createProfile = `insert into profile (icon_id, user_id, nickname, first_name, last_name, bio) values ($1, $2, $3, $4, $5, $6) returning id, icon_id, user_id, nickname, first_name, last_name, bio, created_at, updated_at`
 	var profileDB profile.ProfileDB
-	err = tx.QueryRow(ctx, createProfile, user.Profile.IconID, userDB.ID, user.Profile.Nickname, user.Profile.FirstName, user.Profile.LastName, user.Profile.Bio).Scan(&profileDB.ID, &profileDB.IconID, &profileDB.UserID, &profileDB.Nickname, &profileDB.FirstName, &profileDB.LastName, &profileDB.Bio, &profileDB.CreatedAt, &profileDB.UpdatedAt)
+	err = transaction.QueryRow(ctx, createProfile, user.Profile.IconID, userDB.ID, user.Profile.Nickname, user.Profile.FirstName, user.Profile.LastName, user.Profile.Bio).Scan(&profileDB.ID, &profileDB.IconID, &profileDB.UserID, &profileDB.Nickname, &profileDB.FirstName, &profileDB.LastName, &profileDB.Bio, &profileDB.CreatedAt, &profileDB.UpdatedAt)
 	if err != nil {
 		r.log.ErrorContext(ctx, "CreateUserProfileAndSession failed", logger.Error(err))
 
@@ -124,16 +126,18 @@ func (r *UsersRepositoryImpl) CreateUserProfileAndSession(ctx context.Context, u
 
 	const createSession = `insert into session (user_id, expires_at) values ($1, $2) returning id`
 	var sessionID uuid.UUID
-	if err := tx.QueryRow(ctx, createSession, userDB.ID, expiresAt).Scan(&sessionID); err != nil {
+	if err := transaction.QueryRow(ctx, createSession, userDB.ID, expiresAt).Scan(&sessionID); err != nil {
 		r.log.ErrorContext(ctx, "CreateUserProfileAndSession failed", logger.Error(err))
 
 		return nil, apperrors.WrapDatabase(err)
 	}
 
-	if err := tx.Commit(ctx); err != nil {
-		r.log.ErrorContext(ctx, "CreateUserProfileAndSession failed", logger.Error(err))
+	if !shared {
+		if err := transaction.Commit(ctx); err != nil {
+			r.log.ErrorContext(ctx, "CreateUserProfileAndSession failed", logger.Error(err))
 
-		return nil, apperrors.WrapDatabase(err)
+			return nil, apperrors.WrapDatabase(err)
+		}
 	}
 	modelUser := UserDBToModel(&userDB)
 	modelUser.Profile = profile.ProfileDBToModel(&profileDB)

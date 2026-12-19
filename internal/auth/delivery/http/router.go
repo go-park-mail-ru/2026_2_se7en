@@ -33,6 +33,8 @@ func RegisterRoutes(mux *http.ServeMux, deps RouterDependencies) {
 	mux.Handle("GET /csrf", deps.AuthMiddleware(http.HandlerFunc(deps.CSRFToken)))
 
 	mux.Handle("POST /auth/register", httpjson.NewJSONDecoder(deps.Register.HandleRegister, deps.Logger))
+	mux.Handle("POST /auth/register/verify", httpjson.NewJSONDecoder(deps.Register.HandleVerify, deps.Logger))
+	mux.Handle("POST /auth/register/resend", httpjson.NewJSONDecoder(deps.Register.HandleResend, deps.Logger))
 	mux.Handle("POST /auth/login", httpjson.NewJSONDecoder(deps.Auth.HandleLogin, deps.Logger))
 	mux.Handle("GET /auth/me", deps.AuthMiddleware(http.HandlerFunc(deps.Auth.HandleMe)))
 	mux.Handle("POST /auth/logout", deps.AuthMiddleware(http.HandlerFunc(deps.Auth.HandleLogout)))
@@ -44,6 +46,7 @@ func RegisterRoutes(mux *http.ServeMux, deps RouterDependencies) {
 
 	mux.Handle("GET /users", deps.AuthMiddleware(http.HandlerFunc(deps.Users.HandleGetUsersList)))
 	mux.Handle("GET /users/{id}", deps.AuthMiddleware(http.HandlerFunc(deps.Profile.HandleGetPublicProfile)))
+	mux.Handle("GET /users/{id}/avatar", deps.AuthMiddleware(http.HandlerFunc(deps.Profile.HandleGetUserAvatar)))
 	mux.Handle("GET /profile", deps.AuthMiddleware(http.HandlerFunc(deps.Profile.HandleGetProfile)))
 	mux.Handle("PATCH /profile", deps.AuthMiddleware(httpjson.NewJSONDecoder(deps.Profile.HandleUpdateProfile, deps.Logger)))
 	mux.Handle("PUT /profile/avatar", deps.AuthMiddleware(http.HandlerFunc(deps.Profile.HandleUploadAvatar)))

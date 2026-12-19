@@ -7,3 +7,8 @@ coverage.out
 uploads/
 cookies.txt
 cookie.txt
+
+/deploy/monitoring/alertmanager/alertmanager.local.yml
+
+__pycache__/
+*.py[cod]

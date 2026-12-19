@@ -231,6 +231,37 @@ func TestPostgresDialogMessageLifecycle(t *testing.T) {
 	if err != nil || !changed {
 		t.Fatalf("delete for everyone = %v, error %v", changed, err)
 	}
+	_, changed, err = repo.DeleteMessage(ctx, bob, id, reply.ID, models.MessageDeleteScopeMe)
+	if err != nil || !changed {
+		t.Fatalf("hide last message for Bob = %v, error %v", changed, err)
+	}
+	for user, want := range map[uuid.UUID]uuid.UUID{alice: reply.ID, bob: uuid.Nil} {
+		items, err := repo.GetListUserChats(ctx, user, 10, "dialog", nil, uuid.Nil, "", nil)
+		if err != nil || len(items) != 1 {
+			t.Fatalf("chat list for %v = %+v, error %v", user, items, err)
+		}
+		var got uuid.UUID
+		if preview := items[0].LastMessage; preview != nil {
+			got = preview.ID
+		}
+		if got != want {
+			t.Fatalf("last message for %v = %v, want %v", user, got, want)
+		}
+	}
+
+	items, err = repo.GetListUserChats(ctx, alice, 10, "dialog", nil, uuid.Nil, "", nil)
+	if err != nil || len(items) != 1 || items[0].UnreadCount != 1 {
+		t.Fatalf("chat with unread reply = %+v, error %v", items, err)
+	}
+	_, changed, err = repo.DeleteMessage(ctx, alice, id, reply.ID, models.MessageDeleteScopeMe)
+	if err != nil || !changed {
+		t.Fatalf("hide unread reply for Alice = %v, error %v", changed, err)
+	}
+	items, err = repo.GetListUserChats(ctx, alice, 10, "dialog", nil, uuid.Nil, "", nil)
+	if err != nil || len(items) != 1 || items[0].LastMessage != nil || items[0].UnreadCount != 0 {
+		t.Fatalf("chat after hiding unread reply = %+v, error %v", items, err)
+	}
+
 	requireChatError(t, repo.HideDialog(ctx, bob, id), nil)
 	_, err = repo.GetChat(ctx, bob, id)
 	requireChatError(t, err, models.ErrChatNotFound)

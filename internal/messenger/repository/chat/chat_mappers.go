@@ -31,6 +31,7 @@ func ChatListItemDBToModel(db *ChatListItemDB) *models.ChatListItem {
 		Chat:        ChatDBToModel(&db.Chat),
 		PeerID:      db.Chat.PeerID,
 		UnreadCount: db.UnreadCount,
+		IsMuted:     db.IsMuted,
 		ActivityAt:  db.ActivityAt,
 	}
 	if db.LastMessage != nil {

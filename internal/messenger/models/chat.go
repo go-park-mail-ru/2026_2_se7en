@@ -53,12 +53,14 @@ type ChatListItem struct {
 	IsOnline    *bool
 	LastMessage *MessagePreview
 	UnreadCount int
+	IsMuted     bool
 	ActivityAt  time.Time
 }
 
 type ChatDetail struct {
 	IsPublic        bool
 	CommentsEnabled bool
+	IsMuted         bool
 	Chat            *Chat
 	PeerID          *uuid.UUID
 	IconURL         *string
@@ -88,13 +90,19 @@ type MemberProfile struct {
 }
 
 type ChatMember struct {
-	UserID  uuid.UUID
-	Role    string
-	Profile *MemberProfile
+	UserID   uuid.UUID
+	Role     string
+	Profile  *MemberProfile
+	ChatType ChatType
 }
 
 type ChatMembership struct {
 	IsMember bool
+}
+
+type ChatNotificationRecipient struct {
+	UserID  uuid.UUID
+	IsMuted bool
 }
 
 type Message struct {

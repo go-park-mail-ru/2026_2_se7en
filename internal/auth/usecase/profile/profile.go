@@ -75,6 +75,17 @@ func (uc *ProfileUsecaseImpl) GetProfile(ctx context.Context, userID uuid.UUID) 
 	return user, profile, nil
 }
 
+func (uc *ProfileUsecaseImpl) GetAvatarContent(ctx context.Context, userID uuid.UUID) (*models.AvatarContent, error) {
+	_, profile, err := uc.GetProfile(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if profile.IconID == nil {
+		return nil, models.ErrFileNotCreated
+	}
+	return uc.fileClient.GetAvatarContent(ctx, *profile.IconID)
+}
+
 func (uc *ProfileUsecaseImpl) UpdateProfile(ctx context.Context, userID uuid.UUID, params UpdateParams) error {
 	return uc.txManager.WithinTransaction(
 		ctx,

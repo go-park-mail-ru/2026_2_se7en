@@ -15,6 +15,7 @@ type ChatUsecase interface {
 	SetChatMuted(ctx context.Context, userID, chatID uuid.UUID, muted bool) error
 	GetListUserChats(ctx context.Context, userID uuid.UUID, limit int, chatType string, cursorTime *time.Time, cursorID uuid.UUID, search string) ([]*models.ChatListItem, error)
 	GetChatDetail(ctx context.Context, userID, chatID uuid.UUID) (*models.ChatDetail, error)
+	GetChatAvatarContent(ctx context.Context, userID, chatID uuid.UUID) (*models.AvatarContent, error)
 	DeleteChat(ctx context.Context, userID, chatID uuid.UUID) error
 
 	CreateDialog(ctx context.Context, userID, peerID uuid.UUID) (*models.ChatDetail, models.DialogStatus, error)

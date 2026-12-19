@@ -10,6 +10,7 @@ import (
 
 type ProfileUsecase interface {
 	GetProfile(ctx context.Context, userID uuid.UUID) (*models.User, *models.Profile, error)
+	GetAvatarContent(ctx context.Context, userID uuid.UUID) (*models.AvatarContent, error)
 	UpdateProfile(ctx context.Context, userID uuid.UUID, params usecaseprofile.UpdateParams) error
 	UploadAvatar(ctx context.Context, userID uuid.UUID, file *models.FileUpload) (*models.File, error)
 }

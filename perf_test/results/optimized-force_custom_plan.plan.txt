@@ -1,0 +1,55 @@
+SET
+PREPARE
+                                                                                           QUERY PLAN
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=436.63..436.75 rows=50 width=278) (actual time=0.517..0.522 rows=50.00 loops=1)
+   Sort Key: message.created_at DESC, message.id DESC
+   Sort Method: quicksort  Memory: 35kB
+   Buffers: shared hit=13
+   ->  Nested Loop Left Join  (cost=0.85..435.22 rows=50 width=278) (actual time=0.144..0.455 rows=50.00 loops=1)
+         Join Filter: (hidden_reply.message_id = r.id)
+         Buffers: shared hit=7
+         ->  Nested Loop Left Join  (cost=0.85..432.97 rows=50 width=364) (actual time=0.118..0.266 rows=50.00 loops=1)
+               Buffers: shared hit=7
+               ->  Hash Left Join  (cost=0.43..10.09 rows=50 width=249) (actual time=0.108..0.145 rows=50.00 loops=1)
+                     Hash Cond: (message.id = hidden.message_id)
+                     Buffers: shared hit=7
+                     ->  Nested Loop  (cost=0.42..9.95 rows=50 width=233) (actual time=0.077..0.105 rows=50.00 loops=1)
+                           Buffers: shared hit=7
+                           ->  Nested Loop Left Join  (cost=0.00..2.06 rows=1 width=47) (actual time=0.036..0.039 rows=1.00 loops=1)
+                                 Filter: ((member.id IS NOT NULL) OR ((c.type = 'channel'::text) AND c.is_public))
+                                 Buffers: shared hit=2
+                                 ->  Seq Scan on chat c  (cost=0.00..1.01 rows=1 width=24) (actual time=0.026..0.026 rows=1.00 loops=1)
+                                       Filter: ((deleted_at IS NULL) AND (id = '17c2e921-9400-4cff-a3f6-71025ec17255'::uuid))
+                                       Buffers: shared hit=1
+                                 ->  Seq Scan on user_in_chat member  (cost=0.00..1.03 rows=1 width=56) (actual time=0.008..0.009 rows=1.00 loops=1)
+                                       Filter: ((deleted_at IS NULL) AND (user_id = 'ab548883-8b3e-4f17-807d-99ced8610846'::uuid) AND (chat_id = '17c2e921-9400-4cff-a3f6-71025ec17255'::uuid))
+                                       Rows Removed by Filter: 1
+                                       Buffers: shared hit=1
+                           ->  Limit  (cost=0.42..6.89 rows=50 width=202) (actual time=0.039..0.057 rows=50.00 loops=1)
+                                 Buffers: shared hit=5
+                                 ->  Index Scan using idx_message_chat_position on message  (cost=0.42..12954.60 rows=100000 width=202) (actual time=0.038..0.052 rows=50.00 loops=1)
+                                       Index Cond: (chat_id = c.id)
+                                       Index Searches: 1
+                                       Buffers: shared hit=5
+                     ->  Hash  (cost=0.00..0.00 rows=1 width=16) (actual time=0.006..0.007 rows=0.00 loops=1)
+                           Buckets: 1024  Batches: 1  Memory Usage: 8kB
+                           ->  Seq Scan on message_hidden_for_user hidden  (cost=0.00..0.00 rows=1 width=16) (actual time=0.006..0.006 rows=0.00 loops=1)
+                                 Filter: (user_id = 'ab548883-8b3e-4f17-807d-99ced8610846'::uuid)
+               ->  Limit  (cost=0.42..8.44 rows=1 width=131) (actual time=0.001..0.001 rows=0.00 loops=50)
+                     ->  Index Scan using message_pkey on message r  (cost=0.42..8.44 rows=1 width=131) (actual time=0.001..0.001 rows=0.00 loops=50)
+                           Index Cond: (id = message.reply_to_message_id)
+                           Filter: (chat_id = message.chat_id)
+                           Index Searches: 0
+         ->  Seq Scan on message_hidden_for_user hidden_reply  (cost=0.00..0.00 rows=1 width=16) (actual time=0.000..0.000 rows=0.00 loops=50)
+               Filter: (user_id = 'ab548883-8b3e-4f17-807d-99ced8610846'::uuid)
+         SubPlan 1
+           ->  Aggregate  (cost=0.00..0.02 rows=1 width=4) (actual time=0.001..0.002 rows=1.00 loops=50)
+                 ->  Seq Scan on message_view v  (cost=0.00..0.00 rows=1 width=0) (actual time=0.000..0.000 rows=0.00 loops=50)
+                       Filter: (message_id = message.id)
+ Settings: plan_cache_mode = 'force_custom_plan'
+ Planning:
+   Buffers: shared hit=441
+ Planning Time: 4.721 ms
+ Execution Time: 13.269 ms
+(50 rows)

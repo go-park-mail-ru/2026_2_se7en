@@ -1,0 +1,16 @@
+2026-12-19T13:55:06Z
+Linux 7.0.0-22-generic x86_64 GNU/Linux
+CPU(s):                                  1
+Model name:                              Intel Xeon Processor (Cascadelake)
+Hypervisor vendor:                       KVM
+               total        used        free      shared  buff/cache   available
+Mem:            3911         966         173          96        3157        2944
+Swap:              0           0           0
+postgres (PostgreSQL) 18.7 (Ubuntu 18.7-0ubuntu0.26.04.1)
+Version:
+Commit:
+Runtime: go1.22.2 linux/amd64
+Date:
+workers=1 read_duration=15s write_rate=0
+9000 20000
+943718400

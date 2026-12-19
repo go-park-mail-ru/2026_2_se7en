@@ -1,0 +1,98 @@
+calls,mean_ms,max_ms,rows,shared_blks_hit,shared_blks_read,temp_blks_written,query
+5109,1.487,13.821,255450,35763,0,0,"with visible_chat as (
+			select c.id, c.type, member.channel_read_at, member.channel_read_id
+			from chat c
+			left join user_in_chat member on member.chat_id = c.id and member.user_id = $1 and member.deleted_at is null
+			where c.id = $2 and c.deleted_at is null
+				and (member.id is not null or (c.type = 'channel' and c.is_public))
+		)
+
+		select m.id, m.user_id, m.chat_id, m.sticker_id,
+			case when m.deleted_at is null and hidden.message_id is null then m.content end,
+			m.is_edited, case when c.type = 'channel' then
+				coalesce((m.created_at, m.id) <= (c.channel_read_at, c.channel_read_id), false)
+				else m.is_read end,
+			m.type, m.created_at, m.updated_at, m.deleted_at,
+			(m.deleted_at is not null or hidden.message_id is not null),
+			(m.deleted_at is null and hidden.message_id is not null),
+			coalesce(reply.id::text, ''), coalesce(reply.user_id::text, ''),
+			case when reply.deleted_at is null and hidden_reply.message_id is null then reply.content end,
+			(reply.deleted_at is not null or hidden_reply.message_id is not null),
+
+			''::text, null::uuid,
+			(select count(*)::int from message_view v where v.message_id = m.id)
+		from visible_chat c
+		cross join lateral (
+			select *
+			from message
+			where chat_id = c.id
+			order by created_at desc, id desc
+			limit $3
+		) m
+
+		left join message_hidden_for_user hidden on hidden.message_id = m.id and hidden.user_id = $1
+
+		left join lateral (
+			select r.id, r.user_id, r.content, r.deleted_at
+			from message r
+			where r.id = m.reply_to_message_id and r.chat_id = m.chat_id
+			limit 1
+		) reply on true
+
+		left join message_hidden_for_user hidden_reply on hidden_reply.message_id = reply.id and hidden_reply.user_id = $1
+
+		order by m.created_at desc, m.id desc"
+5109,0.130,13.692,5109,66628,10,0,"update session as s
+		set
+			expires_at = case
+				when $2 then $3::timestamptz
+				else s.expires_at
+			end,
+			updated_at = case
+				when $2 then now()
+				else s.updated_at
+			end
+		from app_user as u
+		where
+			s.id = $1
+			and u.id = s.user_id
+			and u.deleted_at is null
+			and s.expires_at > now()
+		returning s.user_id, s.expires_at"
+5109,0.058,9.551,5109,20436,0,0,"select
+		c.id,
+		c.icon_id,
+		peer.user_id as peer_id,
+		coalesce(c.name, '') as name,
+		c.description,
+		c.type,
+		c.members_count,
+		c.created_at,
+		c.updated_at,
+		c.deleted_at,
+		coalesce(role.type, 'guest'), c.is_public
+	from chat c
+	left join user_in_chat member
+		on member.chat_id = c.id
+		and member.user_id = $1
+		and member.deleted_at is null
+	left join chat_role role
+		on role.id = member.role_id
+
+	left join lateral (
+		select peer_member.user_id
+		from user_in_chat peer_member
+		where c.type = 'dialog'
+			and peer_member.chat_id = c.id
+			and peer_member.user_id <> $1
+		order by
+			(peer_member.deleted_at is null) desc,
+			peer_member.created_at desc
+		limit 1
+	) peer
+ on true
+
+	where c.id = $2
+		and c.deleted_at is null
+ and member.id is not null"
+1,10.539,10.539,1,0,0,0,SELECT pg_stat_statements_reset()

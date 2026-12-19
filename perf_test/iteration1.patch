@@ -1,0 +1,28 @@
+--- a/internal/messenger/repository/chat/message.go
++++ b/internal/messenger/repository/chat/message.go
+@@ -43 +43 @@
+-const messagePageHidden = `
++const messagePageDetails = `
+@@ -45,7 +44,0 @@
+-`
+-
+-const messagePageHiddenReply = `
+-		left join message_hidden_for_user hidden_reply on hidden_reply.message_id = reply.id and hidden_reply.user_id = $1
+-`
+-
+-const messagePageReply = `
+@@ -52,0 +46 @@
++		left join message_hidden_for_user hidden_reply on hidden_reply.message_id = reply.id and hidden_reply.user_id = $1
+@@ -75,8 +69 @@
+-		` + messagePageHidden + `
+-		left join lateral (
+-			select r.id, r.user_id, r.content, r.deleted_at
+-			from message r
+-			where r.id = m.reply_to_message_id and r.chat_id = m.chat_id
+-			limit 1
+-		) reply on true
+-		` + messagePageHiddenReply + `
++		` + messagePageDetails + `
+@@ -142 +129 @@
+-		` + messagePageHidden + messagePageReply + messagePageHiddenReply + `
++		` + messagePageDetails + `

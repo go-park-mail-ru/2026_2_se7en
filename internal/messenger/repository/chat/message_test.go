@@ -30,7 +30,7 @@ func TestChatRepository_GetListMessagesIncludesReplyPreview(t *testing.T) {
 	now := time.Now()
 	content, replyContent := "reply message", "original message"
 	pool.ExpectQuery("select m.id").
-		WithArgs(userID, &chatID, "", (*uuid.UUID)(nil), (*uuid.UUID)(nil), 20, false).
+		WithArgs(userID, chatID, 20).
 		WillReturnRows(pgxmock.NewRows([]string{
 			"id", "user_id", "chat_id", "sticker_id", "content",
 			"is_edited", "is_read", "type", "created_at", "updated_at", "deleted_at",

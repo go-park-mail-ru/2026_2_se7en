@@ -221,6 +221,14 @@ func TestPostgresDialogMessageLifecycle(t *testing.T) {
 	if err != nil || !changed {
 		t.Fatalf("hide for Bob = %v, error %v", changed, err)
 	}
+	page, err := repo.GetListMessages(ctx, bob, id, 2, nil)
+	if err != nil || len(page) != 2 || page[0].ID != reply.ID || page[1].ID != first.ID {
+		t.Fatalf("latest history = %+v, error %v", page, err)
+	}
+	if page[0].ReplyTo == nil || !page[0].ReplyTo.IsDeleted || page[0].ReplyTo.Content != nil ||
+		!page[1].DeletedForMe || page[1].Content != nil || !page[1].IsRead {
+		t.Fatalf("unexpected hidden message or quote in history: %+v", page)
+	}
 	for user, want := range map[uuid.UUID]int{alice: 1, bob: 0} {
 		matches, err := repo.SearchMessages(ctx, user, &id, nil, 10, "deadline")
 		if err != nil || len(matches) != want {

@@ -26,8 +26,69 @@ func (r *ChatRepositoryImpl) MessageExists(ctx context.Context, chatID, messageI
 	return exists, apperrors.WrapDatabase(err)
 }
 
+const messagePageProjection = `
+		select m.id, m.user_id, m.chat_id, m.sticker_id,
+			case when m.deleted_at is null and hidden.message_id is null then m.content end,
+			m.is_edited, case when c.type = 'channel' then
+				coalesce((m.created_at, m.id) <= (c.channel_read_at, c.channel_read_id), false)
+				else m.is_read end,
+			m.type, m.created_at, m.updated_at, m.deleted_at,
+			(m.deleted_at is not null or hidden.message_id is not null),
+			(m.deleted_at is null and hidden.message_id is not null),
+			coalesce(reply.id::text, ''), coalesce(reply.user_id::text, ''),
+			case when reply.deleted_at is null and hidden_reply.message_id is null then reply.content end,
+			(reply.deleted_at is not null or hidden_reply.message_id is not null),
+`
+
+const messagePageHidden = `
+		left join message_hidden_for_user hidden on hidden.message_id = m.id and hidden.user_id = $1
+`
+
+const messagePageHiddenReply = `
+		left join message_hidden_for_user hidden_reply on hidden_reply.message_id = reply.id and hidden_reply.user_id = $1
+`
+
+const messagePageReply = `
+		left join message reply on reply.id = m.reply_to_message_id and reply.chat_id = m.chat_id
+`
+
+// Limit the index scan within the visible chat before loading quotes and views.
+const latestMessagesQuery = `
+		with visible_chat as (
+			select c.id, c.type, member.channel_read_at, member.channel_read_id
+			from chat c
+			left join user_in_chat member on member.chat_id = c.id and member.user_id = $1 and member.deleted_at is null
+			where c.id = $2 and c.deleted_at is null
+				and (member.id is not null or (c.type = 'channel' and c.is_public))
+		)
+		` + messagePageProjection + `
+			''::text, null::uuid,
+			(select count(*)::int from message_view v where v.message_id = m.id)
+		from visible_chat c
+		cross join lateral (
+			select *
+			from message
+			where chat_id = c.id
+			order by created_at desc, id desc
+			limit $3
+		) m
+		` + messagePageHidden + `
+		left join lateral (
+			select r.id, r.user_id, r.content, r.deleted_at
+			from message r
+			where r.id = m.reply_to_message_id and r.chat_id = m.chat_id
+			limit 1
+		) reply on true
+		` + messagePageHiddenReply + `
+		order by m.created_at desc, m.id desc
+`
+
 func (r *ChatRepositoryImpl) GetListMessages(ctx context.Context, userID, chatID uuid.UUID, limit int, before *uuid.UUID) ([]models.Message, error) {
-	return r.listMessages(ctx, userID, &chatID, limit, before, nil, "", false)
+	if before != nil {
+		return r.listMessages(ctx, userID, &chatID, limit, before, nil, "", false)
+	}
+	rows, err := r.pool.Query(ctx, latestMessagesQuery, userID, chatID, limit)
+	return r.scanMessages(ctx, rows, err)
 }
 
 func (r *ChatRepositoryImpl) SearchMessages(ctx context.Context, userID uuid.UUID, chatID, before *uuid.UUID, limit int, query string) ([]models.Message, error) {
@@ -72,25 +133,13 @@ func (r *ChatRepositoryImpl) listMessages(ctx context.Context, userID uuid.UUID,
 			order by m.created_at, m.id
 			limit 1
 		)
-		select m.id, m.user_id, m.chat_id, m.sticker_id,
-			case when m.deleted_at is null and hidden.message_id is null then m.content end,
-			m.is_edited, case when c.type = 'channel' then
-				coalesce((m.created_at, m.id) <= (c.channel_read_at, c.channel_read_id), false)
-				else m.is_read end,
-			m.type, m.created_at, m.updated_at, m.deleted_at,
-			(m.deleted_at is not null or hidden.message_id is not null),
-			(m.deleted_at is null and hidden.message_id is not null),
-			coalesce(reply.id::text, ''), coalesce(reply.user_id::text, ''),
-			case when reply.deleted_at is null and hidden_reply.message_id is null then reply.content end,
-			(reply.deleted_at is not null or hidden_reply.message_id is not null),
+		` + messagePageProjection + `
 			case when $2::uuid is null then c.name else '' end,
 			peer.user_id,
 			(select count(*)::int from message_view v where v.message_id = m.id)
 		from message m
 		join visible_chats c on c.id = m.chat_id
-		left join message_hidden_for_user hidden on hidden.message_id = m.id and hidden.user_id = $1
-		left join message reply on reply.id = m.reply_to_message_id and reply.chat_id = m.chat_id
-		left join message_hidden_for_user hidden_reply on hidden_reply.message_id = reply.id and hidden_reply.user_id = $1
+		` + messagePageHidden + messagePageReply + messagePageHiddenReply + `
 		` + sqlPeerIDSubquery + ` on $2::uuid is null
 		where ($3 = '' or (m.deleted_at is null and hidden.message_id is null
 			and strpos(lower(m.content), lower($3)) > 0))
@@ -103,7 +152,10 @@ func (r *ChatRepositoryImpl) listMessages(ctx context.Context, userID uuid.UUID,
 		limit $6
 	`
 	rows, err := r.pool.Query(ctx, query, userID, chatID, search, before, after, limit, fromUnread)
+	return r.scanMessages(ctx, rows, err)
+}
 
+func (r *ChatRepositoryImpl) scanMessages(ctx context.Context, rows pgx.Rows, err error) ([]models.Message, error) {
 	if err != nil {
 		r.log.ErrorContext(ctx, "GetListMessages failed", logger.Error(err))
 

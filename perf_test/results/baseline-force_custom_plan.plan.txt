@@ -1,0 +1,68 @@
+SET
+PREPARE
+                                                                                 QUERY PLAN
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=14713.79..14752.70 rows=50 width=302) (actual time=202.364..217.942 rows=50.00 loops=1)
+   Buffers: shared hit=2680, temp read=952 written=2282
+   CTE visible_chats
+     ->  Nested Loop Left Join  (cost=0.00..2.06 rows=1 width=48) (actual time=0.060..0.062 rows=1.00 loops=1)
+           Filter: ((member.id IS NOT NULL) OR ((c_1.type = 'channel'::text) AND c_1.is_public))
+           Buffers: shared hit=2
+           ->  Seq Scan on chat c_1  (cost=0.00..1.01 rows=1 width=25) (actual time=0.040..0.041 rows=1.00 loops=1)
+                 Filter: ((deleted_at IS NULL) AND (id = '17c2e921-9400-4cff-a3f6-71025ec17255'::uuid))
+                 Buffers: shared hit=1
+           ->  Seq Scan on user_in_chat member  (cost=0.00..1.03 rows=1 width=56) (actual time=0.016..0.017 rows=1.00 loops=1)
+                 Filter: ((deleted_at IS NULL) AND (user_id = 'ab548883-8b3e-4f17-807d-99ced8610846'::uuid) AND (chat_id = '17c2e921-9400-4cff-a3f6-71025ec17255'::uuid))
+                 Rows Removed by Filter: 1
+                 Buffers: shared hit=1
+   CTE boundary
+     ->  Result  (cost=0.00..0.00 rows=0 width=24) (never executed)
+           One-Time Filter: false
+   ->  Nested Loop Left Join  (cost=14711.73..92526.39 rows=100000 width=302) (actual time=202.363..217.932 rows=50.00 loops=1)
+         Join Filter: false
+         Buffers: shared hit=2680, temp read=952 written=2282
+         ->  Nested Loop Left Join  (cost=14711.73..88276.39 rows=100000 width=421) (actual time=202.338..217.792 rows=50.00 loops=1)
+               Join Filter: (hidden_reply.message_id = reply.id)
+               Buffers: shared hit=2680, temp read=952 written=2282
+               ->  Nested Loop Left Join  (cost=14711.73..87026.39 rows=100000 width=405) (actual time=202.332..217.711 rows=50.00 loops=1)
+                     Buffers: shared hit=2680, temp read=952 written=2282
+                     ->  Nested Loop Left Join  (cost=14711.32..29608.39 rows=100000 width=290) (actual time=202.322..217.678 rows=50.00 loops=1)
+                           Join Filter: (hidden.message_id = m.id)
+                           Buffers: shared hit=2680, temp read=952 written=2282
+                           ->  Nested Loop  (cost=14711.32..28358.39 rows=100000 width=274) (actual time=202.313..217.595 rows=50.00 loops=1)
+                                 Join Filter: (m.chat_id = c.id)
+                                 Buffers: shared hit=2680, temp read=952 written=2282
+                                 ->  Gather Merge  (cost=14711.32..26108.38 rows=100000 width=202) (actual time=202.241..217.494 rows=50.00 loops=1)
+                                       Workers Planned: 1
+                                       Workers Launched: 1
+                                       Buffers: shared hit=2678, temp read=952 written=2282
+                                       ->  Sort  (cost=13711.31..13858.37 rows=58824 width=202) (actual time=189.806..189.848 rows=189.00 loops=2)
+                                             Sort Key: m.created_at DESC, m.id DESC
+                                             Sort Method: external merge  Disk: 10248kB
+                                             Buffers: shared hit=2678, temp read=952 written=2282
+                                             Worker 0:  Sort Method: external merge  Disk: 7976kB
+                                             ->  Parallel Seq Scan on message m  (cost=0.00..3220.24 rows=58824 width=202) (actual time=0.019..29.423 rows=50000.00 loops=2)
+                                                   Buffers: shared hit=2632
+                                 ->  CTE Scan on visible_chats c  (cost=0.00..0.02 rows=1 width=72) (actual time=0.001..0.002 rows=1.00 loops=50)
+                                       Storage: Memory  Maximum Storage: 17kB
+                                       Buffers: shared hit=2
+                           ->  Seq Scan on message_hidden_for_user hidden  (cost=0.00..0.00 rows=1 width=16) (actual time=0.000..0.000 rows=0.00 loops=50)
+                                 Filter: (user_id = 'ab548883-8b3e-4f17-807d-99ced8610846'::uuid)
+                     ->  Index Scan using message_pkey on message reply  (cost=0.42..0.56 rows=1 width=147) (actual time=0.000..0.000 rows=0.00 loops=50)
+                           Index Cond: (id = m.reply_to_message_id)
+                           Filter: (chat_id = m.chat_id)
+                           Index Searches: 0
+               ->  Seq Scan on message_hidden_for_user hidden_reply  (cost=0.00..0.00 rows=1 width=16) (actual time=0.000..0.000 rows=0.00 loops=50)
+                     Filter: (user_id = 'ab548883-8b3e-4f17-807d-99ced8610846'::uuid)
+         ->  Result  (cost=0.00..0.00 rows=0 width=16) (actual time=0.000..0.000 rows=0.00 loops=50)
+               One-Time Filter: false
+         SubPlan 3
+           ->  Aggregate  (cost=0.00..0.02 rows=1 width=4) (actual time=0.002..0.002 rows=1.00 loops=50)
+                 ->  Seq Scan on message_view v  (cost=0.00..0.00 rows=1 width=0) (actual time=0.000..0.000 rows=0.00 loops=50)
+                       Filter: (message_id = m.id)
+ Settings: plan_cache_mode = 'force_custom_plan'
+ Planning:
+   Buffers: shared hit=542
+ Planning Time: 15.242 ms
+ Execution Time: 220.065 ms
+(63 rows)

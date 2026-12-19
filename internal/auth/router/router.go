@@ -37,7 +37,7 @@ import (
 	"google.golang.org/grpc"
 )
 
-func New(db *postgres.DB, mediaConnection, messengerConnection *grpc.ClientConn, origins []string, csrfTokens *csrf.HashToken, log *slog.Logger, mailSender *mail.Sender) (http.Handler, *grpc.Server) {
+func New(db *postgres.DB, mediaConnection, messengerConnection *grpc.ClientConn, origins []string, csrfTokens *csrf.HashToken, log *slog.Logger, mailSender *mail.Sender, options ...grpc.ServerOption) (http.Handler, *grpc.Server) {
 	metrics := metrics.New("auth")
 
 	profileRepository := profilerepo.NewProfileRepository(db.Pool(), log)
@@ -76,12 +76,12 @@ func New(db *postgres.DB, mediaConnection, messengerConnection *grpc.ClientConn,
 	rootMux.Handle("/metrics", metrics.Handler())
 	handler := httpmiddleware.RequestIDMiddleware(httpmiddleware.AccessLogMiddleware(
 		metrics.HTTPMiddleware(csrfProtection.CheckOrigin(rootMux)), log))
-	grpcServer := grpc.NewServer(
+	grpcServer := grpc.NewServer(append([]grpc.ServerOption{
 		grpc.ChainUnaryInterceptor(
 			grpcmiddleware.RequestIDUnaryServerInterceptor,
 			metrics.UnaryServerInterceptor(),
 		),
-	)
+	}, options...)...)
 	authv1.RegisterSessionServiceServer(grpcServer, sessiongrpc.NewSessionServer(sessionUC, log))
 	authv1.RegisterUserServiceServer(grpcServer, usersgrpc.NewUsersDeliveryGrpcImpl(profileUC, log))
 	return handler, grpcServer

@@ -23,7 +23,7 @@ import (
 	"google.golang.org/grpc"
 )
 
-func New(db *postgres.DB, authConnection, mediaConnection *grpc.ClientConn, origins []string, csrfTokens *csrf.HashToken, log *slog.Logger) (http.Handler, *grpc.Server, *ws.Hub) {
+func New(db *postgres.DB, authConnection, mediaConnection *grpc.ClientConn, origins []string, csrfTokens *csrf.HashToken, log *slog.Logger, options ...grpc.ServerOption) (http.Handler, *grpc.Server, *ws.Hub) {
 	metrics := metrics.New("messenger")
 
 	chatUC := chatusecase.NewChatUsecase(
@@ -51,12 +51,12 @@ func New(db *postgres.DB, authConnection, mediaConnection *grpc.ClientConn, orig
 	rootMux.Handle("/metrics", metrics.Handler())
 	handler := httpmiddleware.RequestIDMiddleware(httpmiddleware.AccessLogMiddleware(
 		metrics.HTTPMiddleware(csrfProtection.CheckOrigin(rootMux)), log))
-	grpcServer := grpc.NewServer(
+	grpcServer := grpc.NewServer(append([]grpc.ServerOption{
 		grpc.ChainUnaryInterceptor(
 			grpcmiddleware.RequestIDUnaryServerInterceptor,
 			metrics.UnaryServerInterceptor(),
 		),
-	)
+	}, options...)...)
 	messengerv1.RegisterWSServiceServer(grpcServer, grpcws.NewWSDeliveryGrpcImpl(hub, log))
 	return handler, grpcServer, hub
 }

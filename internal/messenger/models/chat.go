@@ -58,13 +58,14 @@ type ChatListItem struct {
 }
 
 type ChatDetail struct {
-	IsPublic bool
-	IsMuted  bool
-	Chat     *Chat
-	PeerID   *uuid.UUID
-	IconURL  *string
-	IsOnline *bool
-	Role     string
+	IsPublic        bool
+	CommentsEnabled bool
+	IsMuted         bool
+	Chat            *Chat
+	PeerID          *uuid.UUID
+	IconURL         *string
+	IsOnline        *bool
+	Role            string
 }
 
 type DialogStatus uint8
@@ -105,22 +106,23 @@ type ChatNotificationRecipient struct {
 }
 
 type Message struct {
-	ChatName     string
-	ChatPeerID   *uuid.UUID
-	ID           uuid.UUID
-	UserID       uuid.UUID
-	ChatID       uuid.UUID
-	ReplyTo      *MessageReplyPreview
-	StickerID    *uuid.UUID
-	Content      *string
-	IsEdited     bool
-	IsRead       bool
-	Type         string
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
-	IsDeleted    bool
-	DeletedForMe bool
-	ViewsCount   int
+	ChatName      string
+	ChatPeerID    *uuid.UUID
+	ID            uuid.UUID
+	UserID        uuid.UUID
+	ChatID        uuid.UUID
+	ReplyTo       *MessageReplyPreview
+	StickerID     *uuid.UUID
+	Content       *string
+	IsEdited      bool
+	IsRead        bool
+	Type          string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	IsDeleted     bool
+	DeletedForMe  bool
+	ViewsCount    int
+	CommentsCount int
 }
 
 type MessageViewsCount struct {

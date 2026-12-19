@@ -68,10 +68,11 @@ type ChatMuteResponse struct {
 }
 
 type ChatDetailResponse struct {
-	IsMuted      bool          `json:"is_muted"`
-	IsPublic     *bool         `json:"is_public,omitempty"`
-	IsSubscribed *bool         `json:"is_subscribed,omitempty"`
-	Link         string        `json:"link,omitempty"`
-	Chat         *ChatResponse `json:"chat"`
-	Role         string        `json:"role"`
+	IsMuted         bool          `json:"is_muted"`
+	IsPublic        *bool         `json:"is_public,omitempty"`
+	CommentsEnabled *bool         `json:"comments_enabled,omitempty"`
+	IsSubscribed    *bool         `json:"is_subscribed,omitempty"`
+	Link            string        `json:"link,omitempty"`
+	Chat            *ChatResponse `json:"chat"`
+	Role            string        `json:"role"`
 }

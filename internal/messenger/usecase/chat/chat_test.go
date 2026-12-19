@@ -101,7 +101,7 @@ func (m *mockChatRepo) HideDialog(ctx context.Context, userID, chatID uuid.UUID)
 	return m.err
 }
 
-func (m *mockChatRepo) CreateChannel(context.Context, uuid.UUID, string, *string, bool) (*models.ChatDetail, error) {
+func (m *mockChatRepo) CreateChannel(context.Context, uuid.UUID, string, *string, bool, bool) (*models.ChatDetail, error) {
 	return nil, nil
 }
 
@@ -114,7 +114,7 @@ func (m *mockChatRepo) CreateGroup(ctx context.Context, userID uuid.UUID, name s
 	return m.detail, m.err
 }
 
-func (m *mockChatRepo) UpdateGroup(ctx context.Context, userID, chatID uuid.UUID, name, description *string, setDescription bool, public *bool) (*models.ChatDetail, error) {
+func (m *mockChatRepo) UpdateGroup(ctx context.Context, userID, chatID uuid.UUID, name, description *string, setDescription bool, public, commentsEnabled *bool) (*models.ChatDetail, error) {
 	m.called = true
 	return m.detail, m.err
 }
@@ -172,6 +172,11 @@ func (m *mockChatRepo) GetForwardMessages(context.Context, uuid.UUID, uuid.UUID,
 func (m *mockChatRepo) GetListMessages(ctx context.Context, userID, chatID uuid.UUID, limit int, before *uuid.UUID) ([]models.Message, error) {
 	m.called = true
 	m.listCalled = true
+	return m.messages, m.err
+}
+
+func (m *mockChatRepo) GetMessageComments(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, int, *uuid.UUID) ([]models.Message, error) {
+	m.called = true
 	return m.messages, m.err
 }
 
@@ -387,7 +392,7 @@ func TestChatUsecase_ValidGroupAndMessagesReachRepository(t *testing.T) {
 		t.Fatalf("valid group was not forwarded: err=%v, called=%v", err, repo.called)
 	}
 	repo.called = false
-	if _, err := uc.UpdateGroup(context.Background(), userID, chatID, nil, nil, true, nil); err != nil || !repo.called {
+	if _, err := uc.UpdateGroup(context.Background(), userID, chatID, nil, nil, true, nil, nil); err != nil || !repo.called {
 		t.Fatalf("clearing description was not forwarded: err=%v, called=%v", err, repo.called)
 	}
 	repo.called = false

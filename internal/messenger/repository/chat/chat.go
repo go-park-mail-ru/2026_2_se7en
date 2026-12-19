@@ -176,6 +176,7 @@ const sqlListUserChats = `
 					and case when c.type = 'channel' then
 						(member.channel_read_at is null or
 							(unread.created_at, unread.id) > (member.channel_read_at, member.channel_read_id))
+						and unread.reply_to_message_id is null
 					else not unread.is_read end
 					and unread.user_id <> $1
 			) as unread_count,
@@ -203,6 +204,7 @@ const sqlListUserChats = `
 			where member.id is not null
 				and m.chat_id = c.id
 				and m.deleted_at is null
+				and (c.type <> 'channel' or m.reply_to_message_id is null)
 				and not exists (
 					select 1 from message_hidden_for_user hidden
 					where hidden.user_id = $1 and hidden.message_id = m.id
@@ -259,7 +261,7 @@ const sqlChatDetail = `
 		c.created_at,
 		c.updated_at,
 		c.deleted_at,
-		coalesce(role.type, 'guest'), c.is_public, coalesce(member.is_muted, false)
+		coalesce(role.type, 'guest'), c.is_public, c.comments_enabled, coalesce(member.is_muted, false)
 	from chat c
 	left join user_in_chat member
 		on member.chat_id = c.id
@@ -359,7 +361,7 @@ func scanDetail(row pgx.Row) (*models.ChatDetail, error) {
 		&chat.CreatedAt,
 		&chat.UpdatedAt,
 		&chat.DeletedAt,
-		&db.Role, &public, &muted,
+		&db.Role, &public, &db.CommentsEnabled, &muted,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, models.ErrChatNotFound

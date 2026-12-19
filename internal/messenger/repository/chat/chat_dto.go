@@ -35,8 +35,9 @@ type ChatListItemDB struct {
 }
 
 type ChatDetailDB struct {
-	Chat ChatDB
-	Role string
+	Chat            ChatDB
+	Role            string
+	CommentsEnabled bool
 }
 
 type MessageDB struct {
@@ -55,4 +56,5 @@ type MessageDB struct {
 	IsDeleted        bool
 	DeletedForMe     bool
 	ViewsCount       int
+	CommentsCount    int
 }

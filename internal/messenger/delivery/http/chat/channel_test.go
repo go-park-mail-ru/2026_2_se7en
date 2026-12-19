@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"encoding/json"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -26,11 +27,41 @@ func TestCreateChannel(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusCreated || uc.userID != userID || uc.messageContent != "Объявления" {
+	if rec.Code != http.StatusCreated || uc.userID != userID || uc.messageContent != "Объявления" || !uc.commentsEnabled {
 		t.Fatalf("unexpected response %d: %s", rec.Code, rec.Body)
 	}
 	if !broadcaster.userCalled || broadcaster.userID != userID || broadcaster.event.Type != models.EventChatCreated {
 		t.Fatalf("expected creation event for the owner, got %+v", broadcaster)
+	}
+}
+
+func TestGetMessageCommentsIncludesAuthorAndCursor(t *testing.T) {
+	userID, chatID, postID, commentID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	content := "Хорошая новость"
+	uc := &mockChatUsecase{
+		messages: []models.Message{{
+			ID: commentID, UserID: userID, ChatID: chatID, Content: &content,
+			Type: "text", ReplyTo: &models.MessageReplyPreview{ID: postID},
+		}},
+		members: []models.ChatMember{{UserID: userID, Profile: &models.MemberProfile{
+			UserID: userID, Nickname: "vlad", FirstName: "Владимир",
+		}}},
+	}
+	req := httptest.NewRequest(http.MethodGet, "/chats/"+chatID.String()+"/messages/"+postID.String()+"/comments?limit=1&before="+commentID.String(), nil)
+	req.SetPathValue("id", chatID.String())
+	req.SetPathValue("message_id", postID.String())
+	req = req.WithContext(middleware.NewAuthContext(req.Context(), userID))
+	rec := httptest.NewRecorder()
+	newTestChatDeliveryHttpImpl(uc, &mockBroadcaster{}).HandleGetMessageComments(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("response %d: %s", rec.Code, rec.Body)
+	}
+	var response ListMessagesResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	if len(response.Items) != 1 || response.Items[0].Author == nil || response.Items[0].Author.Nickname != "vlad" {
+		t.Fatalf("unexpected comments response: %+v", response)
 	}
 }
 

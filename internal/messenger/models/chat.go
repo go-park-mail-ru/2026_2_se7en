@@ -29,6 +29,7 @@ const (
 
 type MessagePreview struct {
 	ID        uuid.UUID
+	StickerID *uuid.UUID
 	Content   *string
 	Type      string
 	CreatedAt time.Time
@@ -135,6 +136,7 @@ type MessageReplyPreview struct {
 	ID        uuid.UUID
 	UserID    uuid.UUID
 	Nickname  string
+	StickerID *uuid.UUID
 	Content   *string
 	IsDeleted bool
 }

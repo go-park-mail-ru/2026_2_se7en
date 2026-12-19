@@ -35,10 +35,10 @@ func TestChatRepository_GetListMessagesIncludesReplyPreview(t *testing.T) {
 			"id", "user_id", "chat_id", "sticker_id", "content",
 			"is_edited", "is_read", "type", "created_at", "updated_at", "deleted_at",
 			"is_deleted", "deleted_for_me", "reply_id", "reply_user_id",
-			"reply_content", "reply_is_deleted", "chat_name", "peer_id", "views_count", "comments_count",
+			"reply_sticker_id", "reply_content", "reply_is_deleted", "chat_name", "peer_id", "views_count", "comments_count",
 		}).AddRow(
 			messageID, userID, chatID, nil, &content, false, false, "text",
-			now, now, nil, false, false, replyID.String(), authorID.String(), &replyContent, false, "", nil, 3, 0,
+			now, now, nil, false, false, replyID.String(), authorID.String(), nil, &replyContent, false, "", nil, 3, 0,
 		))
 
 	messages, err := repo.GetListMessages(context.Background(), userID, chatID, 20, nil)
@@ -77,8 +77,8 @@ func TestChatRepository_CreateMessageReturnsReplyPreview(t *testing.T) {
 	pool.ExpectQuery("select reply.id").
 		WithArgs(pgxmock.AnyArg(), pgxmock.AnyArg(), pgxmock.AnyArg(), pgxmock.AnyArg()).
 		WillReturnRows(pgxmock.NewRows([]string{
-			"id", "user_id", "content", "is_deleted",
-		}).AddRow(replyID, authorID, &replyContent, false))
+			"id", "user_id", "sticker_id", "content", "is_deleted",
+		}).AddRow(replyID, authorID, nil, &replyContent, false))
 	pool.ExpectQuery("insert into message").
 		WithArgs(
 			pgxmock.AnyArg(),

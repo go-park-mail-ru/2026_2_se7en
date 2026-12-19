@@ -17,6 +17,7 @@ type ChatActivityMessage struct {
 
 type MessagePreviewResponse struct {
 	ID        uuid.UUID `json:"id" format:"uuid"`
+	StickerID *uuid.UUID `json:"sticker_id,omitempty" format:"uuid"`
 	Content   *string   `json:"content,omitempty"`
 	Type      string    `json:"type"`
 	CreatedAt time.Time `json:"created_at" format:"date-time"`

@@ -37,6 +37,7 @@ func ChatListItemDBToModel(db *ChatListItemDB) *models.ChatListItem {
 	if db.LastMessage != nil {
 		item.LastMessage = &models.MessagePreview{
 			ID:        db.LastMessage.ID,
+			StickerID: db.LastMessage.StickerID,
 			Content:   db.LastMessage.Content,
 			Type:      db.LastMessage.Type,
 			CreatedAt: db.LastMessage.CreatedAt,

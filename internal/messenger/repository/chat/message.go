@@ -102,6 +102,7 @@ func (r *ChatRepositoryImpl) listMessages(ctx context.Context, userID uuid.UUID,
 			(m.deleted_at is not null or hidden.message_id is not null),
 			(m.deleted_at is null and hidden.message_id is not null),
 			coalesce(reply.id::text, ''), coalesce(reply.user_id::text, ''),
+			reply.sticker_id,
 			case when reply.deleted_at is null and hidden_reply.message_id is null then reply.content end,
 			(reply.deleted_at is not null or hidden_reply.message_id is not null),
 			case when $2::uuid is null then c.name else '' end,
@@ -145,6 +146,7 @@ func (r *ChatRepositoryImpl) listMessages(ctx context.Context, userID uuid.UUID,
 	for rows.Next() {
 		var db MessageDB
 		var replyID, replyUserID string
+		var replyStickerID *uuid.UUID
 		var replyContent *string
 		var chatName string
 		var peerID *uuid.UUID
@@ -153,7 +155,7 @@ func (r *ChatRepositoryImpl) listMessages(ctx context.Context, userID uuid.UUID,
 			&db.ID, &db.UserID, &db.ChatID, &db.StickerID,
 			&db.Content, &db.IsEdited, &db.IsRead, &db.Type, &db.CreatedAt, &db.UpdatedAt,
 			&db.DeletedAt, &db.IsDeleted, &db.DeletedForMe,
-			&replyID, &replyUserID, &replyContent, &replyIsDeleted, &chatName, &peerID, &db.ViewsCount, &db.CommentsCount,
+			&replyID, &replyUserID, &replyStickerID, &replyContent, &replyIsDeleted, &chatName, &peerID, &db.ViewsCount, &db.CommentsCount,
 		)
 		if err != nil {
 			r.log.ErrorContext(ctx, "GetListMessages failed", logger.Error(err))
@@ -178,6 +180,7 @@ func (r *ChatRepositoryImpl) listMessages(ctx context.Context, userID uuid.UUID,
 			message.ReplyTo = &models.MessageReplyPreview{
 				ID:        parsedReplyID,
 				UserID:    parsedReplyUserID,
+				StickerID: replyStickerID,
 				Content:   replyContent,
 				IsDeleted: replyIsDeleted,
 			}
@@ -246,7 +249,7 @@ func (r *ChatRepositoryImpl) CreateMessage(ctx context.Context, userID, chatID u
 	var replyPreview *models.MessageReplyPreview
 	if replyToMessageID != nil {
 		const getReplyPreview = `
-		select reply.id, reply.user_id,
+		select reply.id, reply.user_id, reply.sticker_id,
 				case when reply.deleted_at is not null or exists (
 					select 1 from message_hidden_for_user hidden
 					where hidden.message_id = reply.id and hidden.user_id = $3
@@ -264,6 +267,7 @@ func (r *ChatRepositoryImpl) CreateMessage(ctx context.Context, userID, chatID u
 		err = tx.QueryRow(ctx, getReplyPreview, *replyToMessageID, chatID, userID, chatType).Scan(
 			&preview.ID,
 			&preview.UserID,
+			&preview.StickerID,
 			&preview.Content,
 			&preview.IsDeleted,
 		)

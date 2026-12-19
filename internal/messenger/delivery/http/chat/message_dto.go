@@ -50,6 +50,7 @@ type MessageReplyResponse struct {
 	ID        uuid.UUID  `json:"id" format:"uuid"`
 	UserID    *uuid.UUID `json:"user_id,omitempty" format:"uuid"`
 	Nickname  string     `json:"nickname,omitempty"`
+	StickerID *uuid.UUID `json:"sticker_id,omitempty" format:"uuid"`
 	Content   *string    `json:"content"`
 	IsDeleted *bool      `json:"is_deleted,omitempty"`
 }

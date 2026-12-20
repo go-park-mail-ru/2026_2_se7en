@@ -21,6 +21,7 @@ type ChatDB struct {
 
 type MessagePreviewDB struct {
 	ID        uuid.UUID
+	StickerID *uuid.UUID
 	Content   *string
 	Type      string
 	CreatedAt time.Time

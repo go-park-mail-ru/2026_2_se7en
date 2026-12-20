@@ -30,6 +30,7 @@ services:
     volumes:
       - messenger-db-data:/var/lib/postgresql/data
       - ./migrations/messenger/001_init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
+      - ./migrations/messenger/009_seed_stickers.sql:/docker-entrypoint-initdb.d/009_seed_stickers.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U messenger -d messenger"]
       interval: 5s
@@ -115,11 +116,12 @@ services:
         condition: service_healthy
 
   gateway:
-    image: nginx:1.27-alpine
+    image: nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
     ports:
       - "8080:80"
     volumes:
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./deploy/nginx/api.locations.conf:/etc/nginx/svyaz/api.locations.conf:ro
     depends_on:
       - auth
       - messenger

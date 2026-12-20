@@ -16,7 +16,7 @@ func MessageToResponse(message models.Message) MessageResponse {
 	}
 	var replyTo *MessageReplyResponse
 	if message.ReplyTo != nil {
-		replyTo = &MessageReplyResponse{ID: message.ReplyTo.ID}
+		replyTo = &MessageReplyResponse{ID: message.ReplyTo.ID, StickerID: message.ReplyTo.StickerID}
 		if message.ReplyTo.UserID != uuid.Nil {
 			replyContent := message.ReplyTo.Content
 			if message.ReplyTo.IsDeleted {

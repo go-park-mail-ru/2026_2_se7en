@@ -39,6 +39,7 @@ func ChatItemsToResponse(items []*models.ChatListItem) ListChatsResponse {
 		if item.LastMessage != nil {
 			Response.LastMessage = &MessagePreviewResponse{
 				ID:        item.LastMessage.ID,
+				StickerID: item.LastMessage.StickerID,
 				Content:   item.LastMessage.Content,
 				Type:      item.LastMessage.Type,
 				CreatedAt: item.LastMessage.CreatedAt,

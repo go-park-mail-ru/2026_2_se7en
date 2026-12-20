@@ -32,6 +32,9 @@ services:
     environment:
       ORIGINS: "https://${SVYAZ_PUBLIC_HOST:?Set the public DNS hostname}"
       SMTP_HOST: "${SMTP_HOST:?Set the production SMTP host}"
+      SMTP_PORT: "${SMTP_PORT:-587}"
+      SMTP_TLS_MODE: "${SMTP_TLS_MODE:-starttls}"
+      SMTP_FROM: "${SMTP_FROM:?Set the production sender address}"
 
   messenger:
     environment:

@@ -14,6 +14,32 @@ import (
 	"github.com/google/uuid"
 )
 
+type notificationPreviewResponse struct {
+	Title     string  `json:"title"`
+	Body      string  `json:"body"`
+	AvatarURL *string `json:"avatar_url,omitempty"`
+}
+
+func (d *ChatDeliveryHttpImpl) HandleNotificationPreview(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	userID, ok := middleware.UserIDFromContext(r.Context())
+	if !ok {
+		httperrors.WriteError(w, httperrors.NewUnauthorized("Authorization required"))
+		return
+	}
+	chatID, messageID, invalidField := messagePathIDs(r)
+	if invalidField != "" {
+		httperrors.WriteError(w, httperrors.NewBadRequest("Invalid id", []httperrors.ErrorDetail{{Field: invalidField, Reason: "id must be a valid UUID"}}))
+		return
+	}
+	preview, err := d.chatUsecase.GetNotificationPreview(r.Context(), userID, chatID, messageID)
+	if err != nil {
+		httperrors.WriteError(w, mapChatError(err))
+		return
+	}
+	httpjson.WriteJSON(w, http.StatusOK, notificationPreviewResponse{Title: preview.Title, Body: preview.Body, AvatarURL: preview.AvatarURL})
+}
+
 // HandleGetListMessages godoc
 // @Summary      Сообщения чата
 // @Description  Возвращает сообщения чата с пагинацией по ID предыдущего сообщения

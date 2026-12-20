@@ -11,6 +11,7 @@ server {
 
 server {
     listen 443 ssl default_server;
+    http2 on;
     server_name ${SVYAZ_PUBLIC_HOST};
 
     ssl_certificate /etc/nginx/tls/fullchain.pem;

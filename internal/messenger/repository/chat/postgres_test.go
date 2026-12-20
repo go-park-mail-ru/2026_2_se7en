@@ -332,8 +332,8 @@ func TestPostgresPublicChannelAndReadPosition(t *testing.T) {
 	_, err = repo.AdvanceChannelRead(ctx, subscriber, id, uuid.New())
 	requireChatError(t, err, models.ErrMessageNotFound)
 
-	views, err := repo.RecordMessageViews(ctx, subscriber, id, []uuid.UUID{post.ID, post.ID})
-	if err != nil || len(views) != 1 || views[0].MessageID != post.ID || !views[0].Changed {
+	views, err := repo.RecordMessageViews(ctx, subscriber, id, []uuid.UUID{post.ID, post.ID, comment.ID})
+	if err != nil || len(views) != 1 || views[0].MessageID != post.ID || !views[0].Changed || views[0].ViewsCount != 1 {
 		t.Fatalf("first view = %+v, error %v", views, err)
 	}
 	views, err = repo.RecordMessageViews(ctx, subscriber, id, []uuid.UUID{post.ID})
@@ -354,4 +354,98 @@ func TestPostgresPublicChannelAndReadPosition(t *testing.T) {
 	requireChatError(t, err, models.ErrChatNotFound)
 	_, err = repo.SubscribeChannel(ctx, stranger, id)
 	requireChatError(t, err, models.ErrChatNotFound)
+}
+
+func TestPostgresConcurrentChannelViews(t *testing.T) {
+	repo := postgresChatRepository(t)
+	ctx := t.Context()
+	owner := uuid.New()
+	channel, err := repo.CreateChannel(ctx, owner, "News", nil, true, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := "Post"
+	post, err := repo.CreateMessage(ctx, owner, channel.Chat.ID, nil, nil, &body, "text")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const viewers = 8
+	type result struct {
+		views []models.MessageViewsCount
+		err   error
+	}
+	start := make(chan struct{})
+	results := make(chan result, viewers*2)
+	for range viewers {
+		user := uuid.New()
+		for range 2 {
+			go func() {
+				<-start
+				views, err := repo.RecordMessageViews(ctx, user, channel.Chat.ID, []uuid.UUID{post.ID})
+				results <- result{views, err}
+			}()
+		}
+	}
+	close(start)
+	counts := make(map[int]bool)
+	for range viewers * 2 {
+		res := <-results
+		if res.err != nil || len(res.views) != 1 {
+			t.Errorf("concurrent view = %+v, error %v", res.views, res.err)
+			continue
+		}
+		v := res.views[0]
+		if v.MessageID != post.ID || v.ViewsCount < 1 || v.ViewsCount > viewers {
+			t.Errorf("unexpected view: %+v", v)
+		}
+		if v.Changed {
+			if counts[v.ViewsCount] {
+				t.Errorf("duplicate update for count %d", v.ViewsCount)
+			}
+			counts[v.ViewsCount] = true
+		}
+	}
+	if len(counts) != viewers {
+		t.Errorf("got %d distinct updates, want %d", len(counts), viewers)
+	}
+	views, err := repo.RecordMessageViews(ctx, owner, channel.Chat.ID, []uuid.UUID{post.ID})
+	if err != nil || len(views) != 1 || views[0].Changed || views[0].ViewsCount != viewers {
+		t.Fatalf("author view = %+v, error %v", views, err)
+	}
+}
+
+func TestPostgresNotificationPreviewVisibility(t *testing.T) {
+	repo, ctx := postgresChatRepository(t), t.Context()
+	sender, recipient, guest := uuid.New(), uuid.New(), uuid.New()
+	channel, err := repo.CreateChannel(ctx, sender, "Объявления", nil, true, true)
+	requireChatError(t, err, nil)
+	id := channel.Chat.ID
+	_, err = repo.SubscribeChannel(ctx, recipient, id)
+	requireChatError(t, err, nil)
+	text := "Новое объявление"
+	post, err := repo.CreateMessage(ctx, sender, id, nil, nil, &text, "text")
+	requireChatError(t, err, nil)
+	fetch := func(user, chat, message uuid.UUID, want error) *models.NotificationMessage {
+		t.Helper()
+		value, err := repo.GetNotificationMessage(ctx, user, chat, message)
+		requireChatError(t, err, want)
+		return value
+	}
+	preview := fetch(recipient, id, post.ID, nil)
+	if preview.ChannelName == nil || *preview.ChannelName != "Объявления" || preview.Content == nil || *preview.Content != text {
+		t.Fatalf("post = %+v", preview)
+	}
+	fetch(guest, id, post.ID, models.ErrMessageNotFound)
+	fetch(sender, id, post.ID, models.ErrMessageNotFound)
+	fetch(recipient, uuid.New(), post.ID, models.ErrMessageNotFound)
+	requireChatError(t, repo.SetChatMuted(ctx, recipient, id, true), nil)
+	fetch(recipient, id, post.ID, models.ErrMessageNotFound)
+	requireChatError(t, repo.SetChatMuted(ctx, recipient, id, false), nil)
+	comment, err := repo.CreateMessage(ctx, recipient, id, &post.ID, nil, &text, "text")
+	requireChatError(t, err, nil)
+	fetch(sender, id, comment.ID, models.ErrMessageNotFound)
+	_, _, err = repo.DeleteMessage(ctx, recipient, id, post.ID, models.MessageDeleteScopeMe)
+	requireChatError(t, err, nil)
+	fetch(recipient, id, post.ID, models.ErrMessageNotFound)
 }

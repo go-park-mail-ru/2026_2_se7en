@@ -32,10 +32,24 @@ services:
       - ./migrations/messenger/001_init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
       - ./migrations/messenger/009_seed_stickers.sql:/docker-entrypoint-initdb.d/009_seed_stickers.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U messenger -d messenger"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U messenger -d messenger"]
       interval: 5s
       timeout: 3s
       retries: 10
+
+  messenger-migrate:
+    image: postgres:17
+    entrypoint: ["/bin/sh", "/migrations/apply-up.sh"]
+    environment:
+      PGHOST: messenger-db
+      PGUSER: messenger
+      PGDATABASE: messenger
+      PGPASSWORD: ${MESSENGER_DB_PASSWORD:-dev-messenger}
+    volumes:
+      - ./migrations/messenger:/migrations:ro
+    depends_on:
+      messenger-db:
+        condition: service_healthy
 
   media-db:
     image: postgres:17
@@ -62,6 +76,7 @@ services:
       AUTH_GRPC_ADDR: ":9090"
       SMTP_HOST: ${SMTP_HOST:-mailpit}
       SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_TIMEOUT: ${SMTP_TIMEOUT:-15s}
       SMTP_FROM: ${SMTP_FROM:-noreply@svyaz.local}
       SMTP_USERNAME: ${SMTP_USERNAME:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
@@ -95,8 +110,8 @@ services:
     volumes:
       - "${GRPC_TLS_ROOT:-./.dev-certs}/messenger:/run/se7en/grpc-tls:ro"
     depends_on:
-      messenger-db:
-        condition: service_healthy
+      messenger-migrate:
+        condition: service_completed_successfully
 
   media:
     build:

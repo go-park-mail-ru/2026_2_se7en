@@ -27,6 +27,20 @@ const (
 	MessageDeleteScopeEveryone = "everyone"
 )
 
+type NotificationPreview struct {
+	Title     string
+	Body      string
+	AvatarURL *string
+}
+
+type NotificationMessage struct {
+	AuthorID      uuid.UUID
+	ChannelName   *string
+	ChannelIconID *uuid.UUID
+	Type          string
+	Content       *string
+}
+
 type MessagePreview struct {
 	ID        uuid.UUID
 	StickerID *uuid.UUID

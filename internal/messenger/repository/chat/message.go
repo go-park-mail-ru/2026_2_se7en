@@ -13,6 +13,28 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+func (r *ChatRepositoryImpl) GetNotificationMessage(ctx context.Context, userID, chatID, messageID uuid.UUID) (*models.NotificationMessage, error) {
+	const query = `
+		select m.user_id, case when c.type = 'channel' then c.name end, c.icon_id, m.type, m.content
+		from message m
+		join chat c on c.id = m.chat_id and c.deleted_at is null
+		join user_in_chat member on member.chat_id = c.id and member.user_id = $1
+		where c.id = $2 and m.id = $3 and m.deleted_at is null
+			and m.user_id <> $1 and member.deleted_at is null and not member.is_muted
+			and (c.type <> 'channel' or m.reply_to_message_id is null)
+			and not exists (select 1 from message_hidden_for_user h where h.message_id = m.id and h.user_id = $1)
+	`
+	var m models.NotificationMessage
+	err := r.pool.QueryRow(ctx, query, userID, chatID, messageID).Scan(&m.AuthorID, &m.ChannelName, &m.ChannelIconID, &m.Type, &m.Content)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, models.ErrMessageNotFound
+	}
+	if err != nil {
+		return nil, apperrors.WrapDatabase(err)
+	}
+	return &m, nil
+}
+
 func (r *ChatRepositoryImpl) MessageExists(ctx context.Context, chatID, messageID uuid.UUID) (bool, error) {
 	r.log.DebugContext(ctx, "database operation", logger.KeyOperation, "MessageExists", slog.Any(logger.KeyChatID, chatID), slog.Any(logger.KeyMessageID, messageID))
 
@@ -288,7 +310,7 @@ func (r *ChatRepositoryImpl) createMessage(ctx context.Context, userID, chatID u
 
 	var replyPreview *models.MessageReplyPreview
 	if replyToMessageID != nil {
-		const getReplyPreview = `
+		getReplyPreview := `
 		select reply.id, reply.user_id, reply.sticker_id,
 				case when reply.deleted_at is not null or exists (
 					select 1 from message_hidden_for_user hidden

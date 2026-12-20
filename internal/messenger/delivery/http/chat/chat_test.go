@@ -789,6 +789,10 @@ func (m *mockChatUsecase) GetForwardMessages(context.Context, uuid.UUID, uuid.UU
 	return m.messages, m.err
 }
 
+func (m *mockChatUsecase) GetNotificationPreview(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) (*models.NotificationPreview, error) {
+	return nil, m.err
+}
+
 func (m *mockChatUsecase) GetListMessages(context.Context, uuid.UUID, uuid.UUID, int, *uuid.UUID) ([]models.Message, error) {
 	m.called = true
 	return m.messages, m.err

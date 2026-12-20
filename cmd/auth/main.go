@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/go-park-mail-ru/2026_2_se7en/config"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/router"
@@ -89,7 +90,19 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("load SMTP configuration: %w", err)
 	}
-	handler, grpcServer := router.New(db, mediaConnection, messengerConnection, cfg.Origins, csrfTokens, log, mailSender, grpcTransport.Server("messenger.internal"))
+	const deliveryResponseMargin = 5 * time.Second
+	if mailSender.Host != "" && cfg.WriteTimeout > 0 {
+		cfg.WriteTimeout = max(cfg.WriteTimeout, mailSender.Timeout+deliveryResponseMargin)
+	}
+	loginNotifications := smtpMail.NewLoginQueue(mailSender, mailSender.Timeout)
+	defer func() {
+		drainCtx, drainCancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
+		defer drainCancel()
+		if err := loginNotifications.Shutdown(drainCtx); err != nil {
+			log.Warn("login notifications did not finish before shutdown")
+		}
+	}()
+	handler, grpcServer := router.New(db, mediaConnection, messengerConnection, cfg.Origins, csrfTokens, log, mailSender, loginNotifications, grpcTransport.Server("messenger.internal"))
 	httpServer := &http.Server{
 		Addr:         cfg.Addr,
 		Handler:      handler,

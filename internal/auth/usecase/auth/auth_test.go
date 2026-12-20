@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/mail"
 	"log/slog"
 	"testing"
 	"time"
@@ -228,5 +229,60 @@ func TestAuthUsecase_Logout_Success(t *testing.T) {
 	}
 	if sessionRepo.deletedSessionID != sessionID {
 		t.Errorf("expected session %v to be deleted, got %v", sessionID, sessionRepo.deletedSessionID)
+	}
+}
+
+type delayedLoginMail struct {
+	started chan struct{}
+	release chan struct{}
+}
+
+func (m delayedLoginMail) SendLoginNotification(ctx context.Context, to string, _ time.Time) error {
+	close(m.started)
+	select {
+	case <-m.release:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func TestLoginCompletesBeforeNotification(t *testing.T) {
+	hash, err := bcrypt.GenerateFromPassword([]byte("fixture-password"), bcrypt.DefaultCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := &models.User{ID: uuid.New(), Email: "login@example.test", PasswordHash: string(hash)}
+	slow := delayedLoginMail{make(chan struct{}), make(chan struct{})}
+	q := mail.NewLoginQueue(slow, 5*time.Second)
+	defer func() {
+		close(slow.release)
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		if err := q.Shutdown(ctx); err != nil {
+			t.Error(err)
+		}
+	}()
+	session := &mockSessionRepo{}
+	uc := NewAuthUsecase(&mockUserRepo{user: user}, &mockProfileRepo{profile: &models.Profile{}}, session, q, slog.Default())
+	done := make(chan error, 1)
+	start := time.Now()
+	go func() { _, err := uc.Login(context.Background(), user.Email, "fixture-password"); done <- err }()
+	select {
+	case err := <-done:
+		t.Logf("successful login, notification still blocked: %s", time.Since(start))
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("login waited on SMTP")
+	}
+	select {
+	case <-slow.started:
+	case <-time.After(time.Second):
+		t.Fatal("successful login did not enqueue notification")
+	}
+	if session.createdSessionUserID != user.ID {
+		t.Fatal("session not persisted")
 	}
 }

@@ -15,6 +15,7 @@ import (
 )
 
 type mockChatRepo struct {
+	notification       *models.NotificationMessage
 	recordViews        func(context.Context, uuid.UUID, uuid.UUID, []uuid.UUID) ([]models.MessageViewsCount, error)
 	items              []*models.ChatListItem
 	activeIDs          []uuid.UUID
@@ -167,6 +168,10 @@ func (m *mockChatRepo) SearchMessages(context.Context, uuid.UUID, *uuid.UUID, *u
 
 func (m *mockChatRepo) GetForwardMessages(context.Context, uuid.UUID, uuid.UUID, int, *uuid.UUID) ([]models.Message, error) {
 	return m.messages, m.err
+}
+
+func (m *mockChatRepo) GetNotificationMessage(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) (*models.NotificationMessage, error) {
+	return m.notification, m.err
 }
 
 func (m *mockChatRepo) GetListMessages(ctx context.Context, userID, chatID uuid.UUID, limit int, before *uuid.UUID) ([]models.Message, error) {
@@ -698,4 +703,39 @@ func (m *mockChatRepo) PreviewChannel(ctx context.Context, userID, chatID uuid.U
 
 func (m *mockChatRepo) SubscribeChannel(ctx context.Context, userID, chatID uuid.UUID) (*models.ChatDetail, error) {
 	return nil, nil
+}
+
+func TestNotificationPreview(t *testing.T) {
+	author, userID, chatID, messageID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	long, short, channel := strings.Repeat("ё", 150), "первая\n строка", "Объявления"
+	icon := uuid.New()
+	for _, tc := range []struct {
+		name, title, body string
+		m                 models.NotificationMessage
+	}{
+		{"text", "test-user", "первая строка", models.NotificationMessage{Type: "text", Content: &short, AuthorID: author}},
+		{"bounded Unicode", "test-user", strings.Repeat("ё", 139) + "…", models.NotificationMessage{Type: "text", Content: &long, AuthorID: author}},
+		{"sticker", "test-user", "Стикер", models.NotificationMessage{Type: "sticker", AuthorID: author}},
+		{"unlabelled file", "test-user", "Вложение", models.NotificationMessage{Type: "attachment", AuthorID: author}},
+		{"channel", channel, "первая строка", models.NotificationMessage{Type: "text", Content: &short, ChannelName: &channel, ChannelIconID: &icon}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			uc := newTestChatUsecase(&mockChatRepo{notification: &tc.m})
+			if tc.m.ChannelName != nil {
+				uc.userClient = nil
+			}
+			got, err := uc.GetNotificationPreview(t.Context(), userID, chatID, messageID)
+			if err != nil || got.Title != tc.title || got.Body != tc.body {
+				t.Fatalf("preview = %+v, err = %v", got, err)
+			}
+			if tc.m.ChannelName != nil && (got.AvatarURL == nil || *got.AvatarURL != "/api/v1/chats/"+chatID.String()+"/avatar?v="+icon.String()) {
+				t.Fatalf("channel avatar = %v", got.AvatarURL)
+			}
+		})
+	}
+	uc := newTestChatUsecase(&mockChatRepo{err: models.ErrMessageNotFound})
+	uc.userClient = nil
+	if _, err := uc.GetNotificationPreview(t.Context(), userID, chatID, messageID); !errors.Is(err, models.ErrMessageNotFound) {
+		t.Fatalf("denied = %v", err)
+	}
 }

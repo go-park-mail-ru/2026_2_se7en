@@ -21,6 +21,8 @@ RUN make generate_proto
 RUN CGO_ENABLED=0 go build -o /out/server ./cmd/${SERVICE}
 
 FROM debian:bookworm-slim
+ARG SERVICE
+RUN if [ "$SERVICE" = "media" ]; then apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*; fi
 
 WORKDIR /app
 

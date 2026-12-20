@@ -1,7 +1,9 @@
 package chat
 
 import (
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/models"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/httperrors"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/delivery/http/validation"
@@ -9,24 +11,35 @@ import (
 )
 
 type CreateMessageRequest struct {
-	ReplyToMessageID *uuid.UUID `json:"reply_to_message_id,omitempty" format:"uuid"`
-	StickerID        *uuid.UUID `json:"sticker_id,omitempty" format:"uuid"`
-	Content          *string    `json:"content,omitempty"`
-	Type             string     `json:"type" `
+	UploadIDs        []uuid.UUID `json:"upload_ids,omitempty"`
+	ClientMessageID  uuid.UUID   `json:"client_message_id,omitempty"`
+	ReplyToMessageID *uuid.UUID  `json:"reply_to_message_id,omitempty" format:"uuid"`
+	StickerID        *uuid.UUID  `json:"sticker_id,omitempty" format:"uuid"`
+	Content          *string     `json:"content,omitempty"`
+	Type             string      `json:"type" `
 }
 
 type UpdateMessageRequest struct {
-	Content string `json:"content"`
+	AttachmentCaption bool   `json:"attachment_caption,omitempty"`
+	Content           string `json:"content"`
 }
 
 func (r *UpdateMessageRequest) IsValid() []httperrors.ErrorDetail {
-	if detail := validation.ValidateMessageFields("text", &r.Content, nil); detail != nil {
-		return []httperrors.ErrorDetail{*detail}
+	if !r.AttachmentCaption {
+		if detail := validation.ValidateMessageFields("text", &r.Content, nil); detail != nil {
+			return []httperrors.ErrorDetail{*detail}
+		}
+		return nil
+	}
+
+	if utf8.RuneCountInString(r.Content) > validation.MaxMessageContentLen {
+		return []httperrors.ErrorDetail{{Field: "content", Reason: "Content must be at most 4096 characters"}}
 	}
 	return nil
 }
 
 type MessageResponse struct {
+	Attachments   []models.Attachment    `json:"attachments,omitempty"`
 	ChatName      string                 `json:"chat_name,omitempty"`
 	ID            uuid.UUID              `json:"id" format:"uuid"`
 	UserID        uuid.UUID              `json:"user_id" format:"uuid"`

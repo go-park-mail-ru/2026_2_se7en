@@ -107,6 +107,7 @@ type ChatNotificationRecipient struct {
 }
 
 type Message struct {
+	Attachments   []Attachment
 	ChatName      string
 	ChatPeerID    *uuid.UUID
 	ID            uuid.UUID

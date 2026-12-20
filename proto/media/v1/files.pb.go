@@ -482,6 +482,226 @@ func (x *FileMetadata) GetCreatedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+type AttachmentChunk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Data          []byte                 `protobuf:"bytes,3,opt,name=data,proto3" json:"data,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AttachmentChunk) Reset() {
+	*x = AttachmentChunk{}
+	mi := &file_proto_media_v1_files_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AttachmentChunk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AttachmentChunk) ProtoMessage() {}
+
+func (x *AttachmentChunk) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_media_v1_files_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AttachmentChunk.ProtoReflect.Descriptor instead.
+func (*AttachmentChunk) Descriptor() ([]byte, []int) {
+	return file_proto_media_v1_files_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *AttachmentChunk) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *AttachmentChunk) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *AttachmentChunk) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+type AttachmentMetadata struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Kind          string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
+	MimeType      string                 `protobuf:"bytes,2,opt,name=mime_type,json=mimeType,proto3" json:"mime_type,omitempty"`
+	SizeBytes     int64                  `protobuf:"varint,3,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	Width         int32                  `protobuf:"varint,4,opt,name=width,proto3" json:"width,omitempty"`
+	Height        int32                  `protobuf:"varint,5,opt,name=height,proto3" json:"height,omitempty"`
+	DurationMs    int64                  `protobuf:"varint,6,opt,name=duration_ms,json=durationMs,proto3" json:"duration_ms,omitempty"`
+	PreviewSize   int64                  `protobuf:"varint,7,opt,name=preview_size,json=previewSize,proto3" json:"preview_size,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AttachmentMetadata) Reset() {
+	*x = AttachmentMetadata{}
+	mi := &file_proto_media_v1_files_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AttachmentMetadata) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AttachmentMetadata) ProtoMessage() {}
+
+func (x *AttachmentMetadata) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_media_v1_files_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AttachmentMetadata.ProtoReflect.Descriptor instead.
+func (*AttachmentMetadata) Descriptor() ([]byte, []int) {
+	return file_proto_media_v1_files_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *AttachmentMetadata) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *AttachmentMetadata) GetMimeType() string {
+	if x != nil {
+		return x.MimeType
+	}
+	return ""
+}
+
+func (x *AttachmentMetadata) GetSizeBytes() int64 {
+	if x != nil {
+		return x.SizeBytes
+	}
+	return 0
+}
+
+func (x *AttachmentMetadata) GetWidth() int32 {
+	if x != nil {
+		return x.Width
+	}
+	return 0
+}
+
+func (x *AttachmentMetadata) GetHeight() int32 {
+	if x != nil {
+		return x.Height
+	}
+	return 0
+}
+
+func (x *AttachmentMetadata) GetDurationMs() int64 {
+	if x != nil {
+		return x.DurationMs
+	}
+	return 0
+}
+
+func (x *AttachmentMetadata) GetPreviewSize() int64 {
+	if x != nil {
+		return x.PreviewSize
+	}
+	return 0
+}
+
+type AttachmentReadRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Preview       bool                   `protobuf:"varint,2,opt,name=preview,proto3" json:"preview,omitempty"`
+	Offset        int64                  `protobuf:"varint,3,opt,name=offset,proto3" json:"offset,omitempty"`
+	Length        int64                  `protobuf:"varint,4,opt,name=length,proto3" json:"length,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AttachmentReadRequest) Reset() {
+	*x = AttachmentReadRequest{}
+	mi := &file_proto_media_v1_files_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AttachmentReadRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AttachmentReadRequest) ProtoMessage() {}
+
+func (x *AttachmentReadRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_media_v1_files_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AttachmentReadRequest.ProtoReflect.Descriptor instead.
+func (*AttachmentReadRequest) Descriptor() ([]byte, []int) {
+	return file_proto_media_v1_files_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *AttachmentReadRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *AttachmentReadRequest) GetPreview() bool {
+	if x != nil {
+		return x.Preview
+	}
+	return false
+}
+
+func (x *AttachmentReadRequest) GetOffset() int64 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *AttachmentReadRequest) GetLength() int64 {
+	if x != nil {
+		return x.Length
+	}
+	return 0
+}
+
 var File_proto_media_v1_files_proto protoreflect.FileDescriptor
 
 const file_proto_media_v1_files_proto_rawDesc = "" +
@@ -514,8 +734,30 @@ const file_proto_media_v1_files_proto_rawDesc = "" +
 	"\n" +
 	"size_bytes\x18\x05 \x01(\x03R\tsizeBytes\x129\n" +
 	"\n" +
-	"created_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt2\xcd\x02\n" +
+	"created_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"I\n" +
+	"\x0fAttachmentChunk\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
+	"\x04data\x18\x03 \x01(\fR\x04data\"\xd6\x01\n" +
+	"\x12AttachmentMetadata\x12\x12\n" +
+	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x1b\n" +
+	"\tmime_type\x18\x02 \x01(\tR\bmimeType\x12\x1d\n" +
+	"\n" +
+	"size_bytes\x18\x03 \x01(\x03R\tsizeBytes\x12\x14\n" +
+	"\x05width\x18\x04 \x01(\x05R\x05width\x12\x16\n" +
+	"\x06height\x18\x05 \x01(\x05R\x06height\x12\x1f\n" +
+	"\vduration_ms\x18\x06 \x01(\x03R\n" +
+	"durationMs\x12!\n" +
+	"\fpreview_size\x18\a \x01(\x03R\vpreviewSize\"q\n" +
+	"\x15AttachmentReadRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
+	"\apreview\x18\x02 \x01(\bR\apreview\x12\x16\n" +
+	"\x06offset\x18\x03 \x01(\x03R\x06offset\x12\x16\n" +
+	"\x06length\x18\x04 \x01(\x03R\x06length2\xbf\x04\n" +
 	"\vFileService\x12M\n" +
+	"\x10UploadAttachment\x12\x19.media.v1.AttachmentChunk\x1a\x1c.media.v1.AttachmentMetadata(\x01\x12N\n" +
+	"\x0eReadAttachment\x12\x1f.media.v1.AttachmentReadRequest\x1a\x19.media.v1.AttachmentChunk0\x01\x12Q\n" +
+	"\x10RemoveAttachment\x12\x1f.media.v1.AttachmentReadRequest\x1a\x1c.media.v1.DeleteFileResponse\x12M\n" +
 	"\fUploadAvatar\x12\x1d.media.v1.UploadAvatarRequest\x1a\x1e.media.v1.UploadAvatarResponse\x12Y\n" +
 	"\x10GetAvatarContent\x12!.media.v1.GetAvatarContentRequest\x1a\".media.v1.GetAvatarContentResponse\x12K\n" +
 	"\bGetFiles\x12\x1e.media.v1.BatchGetFilesRequest\x1a\x1f.media.v1.BatchGetFilesResponse\x12G\n" +
@@ -534,7 +776,7 @@ func file_proto_media_v1_files_proto_rawDescGZIP() []byte {
 	return file_proto_media_v1_files_proto_rawDescData
 }
 
-var file_proto_media_v1_files_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_proto_media_v1_files_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_proto_media_v1_files_proto_goTypes = []any{
 	(*UploadAvatarRequest)(nil),      // 0: media.v1.UploadAvatarRequest
 	(*UploadAvatarResponse)(nil),     // 1: media.v1.UploadAvatarResponse
@@ -545,25 +787,34 @@ var file_proto_media_v1_files_proto_goTypes = []any{
 	(*DeleteFileRequest)(nil),        // 6: media.v1.DeleteFileRequest
 	(*DeleteFileResponse)(nil),       // 7: media.v1.DeleteFileResponse
 	(*FileMetadata)(nil),             // 8: media.v1.FileMetadata
-	(*timestamppb.Timestamp)(nil),    // 9: google.protobuf.Timestamp
+	(*AttachmentChunk)(nil),          // 9: media.v1.AttachmentChunk
+	(*AttachmentMetadata)(nil),       // 10: media.v1.AttachmentMetadata
+	(*AttachmentReadRequest)(nil),    // 11: media.v1.AttachmentReadRequest
+	(*timestamppb.Timestamp)(nil),    // 12: google.protobuf.Timestamp
 }
 var file_proto_media_v1_files_proto_depIdxs = []int32{
-	8, // 0: media.v1.UploadAvatarResponse.file:type_name -> media.v1.FileMetadata
-	8, // 1: media.v1.BatchGetFilesResponse.files:type_name -> media.v1.FileMetadata
-	9, // 2: media.v1.FileMetadata.created_at:type_name -> google.protobuf.Timestamp
-	0, // 3: media.v1.FileService.UploadAvatar:input_type -> media.v1.UploadAvatarRequest
-	2, // 4: media.v1.FileService.GetAvatarContent:input_type -> media.v1.GetAvatarContentRequest
-	4, // 5: media.v1.FileService.GetFiles:input_type -> media.v1.BatchGetFilesRequest
-	6, // 6: media.v1.FileService.DeleteFile:input_type -> media.v1.DeleteFileRequest
-	1, // 7: media.v1.FileService.UploadAvatar:output_type -> media.v1.UploadAvatarResponse
-	3, // 8: media.v1.FileService.GetAvatarContent:output_type -> media.v1.GetAvatarContentResponse
-	5, // 9: media.v1.FileService.GetFiles:output_type -> media.v1.BatchGetFilesResponse
-	7, // 10: media.v1.FileService.DeleteFile:output_type -> media.v1.DeleteFileResponse
-	7, // [7:11] is the sub-list for method output_type
-	3, // [3:7] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	8,  // 0: media.v1.UploadAvatarResponse.file:type_name -> media.v1.FileMetadata
+	8,  // 1: media.v1.BatchGetFilesResponse.files:type_name -> media.v1.FileMetadata
+	12, // 2: media.v1.FileMetadata.created_at:type_name -> google.protobuf.Timestamp
+	9,  // 3: media.v1.FileService.UploadAttachment:input_type -> media.v1.AttachmentChunk
+	11, // 4: media.v1.FileService.ReadAttachment:input_type -> media.v1.AttachmentReadRequest
+	11, // 5: media.v1.FileService.RemoveAttachment:input_type -> media.v1.AttachmentReadRequest
+	0,  // 6: media.v1.FileService.UploadAvatar:input_type -> media.v1.UploadAvatarRequest
+	2,  // 7: media.v1.FileService.GetAvatarContent:input_type -> media.v1.GetAvatarContentRequest
+	4,  // 8: media.v1.FileService.GetFiles:input_type -> media.v1.BatchGetFilesRequest
+	6,  // 9: media.v1.FileService.DeleteFile:input_type -> media.v1.DeleteFileRequest
+	10, // 10: media.v1.FileService.UploadAttachment:output_type -> media.v1.AttachmentMetadata
+	9,  // 11: media.v1.FileService.ReadAttachment:output_type -> media.v1.AttachmentChunk
+	7,  // 12: media.v1.FileService.RemoveAttachment:output_type -> media.v1.DeleteFileResponse
+	1,  // 13: media.v1.FileService.UploadAvatar:output_type -> media.v1.UploadAvatarResponse
+	3,  // 14: media.v1.FileService.GetAvatarContent:output_type -> media.v1.GetAvatarContentResponse
+	5,  // 15: media.v1.FileService.GetFiles:output_type -> media.v1.BatchGetFilesResponse
+	7,  // 16: media.v1.FileService.DeleteFile:output_type -> media.v1.DeleteFileResponse
+	10, // [10:17] is the sub-list for method output_type
+	3,  // [3:10] is the sub-list for method input_type
+	3,  // [3:3] is the sub-list for extension type_name
+	3,  // [3:3] is the sub-list for extension extendee
+	0,  // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_proto_media_v1_files_proto_init() }
@@ -577,7 +828,7 @@ func file_proto_media_v1_files_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_media_v1_files_proto_rawDesc), len(file_proto_media_v1_files_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

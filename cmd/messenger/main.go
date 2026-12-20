@@ -75,6 +75,7 @@ func run() error {
 	defer mediaConnection.Close()
 
 	handler, grpcServer, hub := router.New(db, authConnection, mediaConnection, cfg.Origins, csrfTokens, log, grpcTransport.Server("auth.internal"))
+	go router.RunAttachmentCleanup(ctx, db, mediaConnection, log)
 	httpServer := &http.Server{
 		Addr: cfg.Addr, Handler: handler,
 		ReadTimeout: cfg.ReadTimeout, WriteTimeout: cfg.WriteTimeout, IdleTimeout: cfg.IdleTimeout,

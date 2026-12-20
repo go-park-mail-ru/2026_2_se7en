@@ -51,7 +51,7 @@ func postgresChatRepository(t *testing.T) *ChatRepositoryImpl {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	for _, filename := range []string{"001_init.sql", "008_message_views.sql", "009_channel_comments.sql"} {
+	for _, filename := range []string{"001_init.sql", "008_message_views.sql", "009_channel_comments.sql", "009_seed_stickers.sql"} {
 		migration, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "migrations", "messenger", filename))
 		if err != nil {
 			t.Fatal(err)

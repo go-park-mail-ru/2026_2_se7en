@@ -30,6 +30,7 @@ services:
     volumes:
       - messenger-db-data:/var/lib/postgresql/data
       - ./migrations/messenger/001_init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
+      - ./migrations/messenger/009_seed_stickers.sql:/docker-entrypoint-initdb.d/009_seed_stickers.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U messenger -d messenger"]
       interval: 5s

@@ -160,6 +160,7 @@ const sqlListUserChats = `
 			c.updated_at,
 			c.deleted_at,
 			last_message.id as message_id,
+			last_message.sticker_id as message_sticker_id,
 			last_message.content as message_content,
 			last_message.type as message_type,
 			last_message.created_at as message_created_at,
@@ -197,6 +198,7 @@ const sqlListUserChats = `
 		left join lateral (
 			select
 				m.id,
+				m.sticker_id,
 				m.content,
 				m.type,
 				m.created_at
@@ -233,6 +235,7 @@ const sqlListUserChats = `
 		updated_at,
 		deleted_at,
 		message_id,
+		message_sticker_id,
 		message_content,
 		message_type,
 		message_created_at,
@@ -297,6 +300,7 @@ func (r *ChatRepositoryImpl) GetListUserChats(
 	for rows.Next() {
 		var dbItem ChatListItemDB
 		var messageID *uuid.UUID
+		var messageStickerID *uuid.UUID
 		var messageContent *string
 		var messageType *string
 		var messageCreatedAt *time.Time
@@ -313,6 +317,7 @@ func (r *ChatRepositoryImpl) GetListUserChats(
 			&dbItem.Chat.UpdatedAt,
 			&dbItem.Chat.DeletedAt,
 			&messageID,
+			&messageStickerID,
 			&messageContent,
 			&messageType,
 			&messageCreatedAt,
@@ -328,6 +333,7 @@ func (r *ChatRepositoryImpl) GetListUserChats(
 		if messageID != nil && messageType != nil && messageCreatedAt != nil {
 			dbItem.LastMessage = &MessagePreviewDB{
 				ID:        *messageID,
+				StickerID: messageStickerID,
 				Content:   messageContent,
 				Type:      *messageType,
 				CreatedAt: *messageCreatedAt,

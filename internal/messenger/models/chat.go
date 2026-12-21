@@ -41,7 +41,16 @@ type NotificationMessage struct {
 	Content       *string
 }
 
+type InitialMessageWindow struct {
+	Items         []Message
+	FirstUnreadID *uuid.UUID
+	HasMoreOlder  bool
+	HasMoreNewer  bool
+}
+
 type MessagePreview struct {
+	UserID    uuid.UUID
+	IsRead    bool
 	ID        uuid.UUID
 	StickerID *uuid.UUID
 	Content   *string

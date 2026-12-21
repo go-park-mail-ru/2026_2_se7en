@@ -16,11 +16,13 @@ type ChatActivityMessage struct {
 }
 
 type MessagePreviewResponse struct {
-	ID        uuid.UUID `json:"id" format:"uuid"`
+	UserID    uuid.UUID  `json:"user_id" format:"uuid"`
+	IsRead    bool       `json:"is_read"`
+	ID        uuid.UUID  `json:"id" format:"uuid"`
 	StickerID *uuid.UUID `json:"sticker_id,omitempty" format:"uuid"`
-	Content   *string   `json:"content,omitempty"`
-	Type      string    `json:"type"`
-	CreatedAt time.Time `json:"created_at" format:"date-time"`
+	Content   *string    `json:"content,omitempty"`
+	Type      string     `json:"type"`
+	CreatedAt time.Time  `json:"created_at" format:"date-time"`
 }
 
 type ChatItemResponse struct {

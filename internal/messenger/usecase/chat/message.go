@@ -89,6 +89,17 @@ func (uc *ChatUsecaseImpl) GetMessageComments(ctx context.Context, userID, chatI
 	return uc.prepareMessagePage(ctx, messages, err)
 }
 
+func (uc *ChatUsecaseImpl) GetInitialMessageWindow(ctx context.Context, userID, chatID uuid.UUID, limit int) (models.InitialMessageWindow, error) {
+	window, err := uc.repo.GetInitialMessageWindow(ctx, userID, chatID, limit)
+	if err != nil {
+		return models.InitialMessageWindow{}, err
+	}
+	if err = uc.enrichReplyPreviews(ctx, window.Items); err != nil {
+		return models.InitialMessageWindow{}, err
+	}
+	return window, nil
+}
+
 func (uc *ChatUsecaseImpl) GetForwardMessages(ctx context.Context, userID, chatID uuid.UUID, limit int, after *uuid.UUID) ([]models.Message, error) {
 	if err := uc.checkMessagePage(ctx, userID, chatID, after); err != nil {
 		return nil, err

@@ -20,6 +20,8 @@ type ChatDB struct {
 }
 
 type MessagePreviewDB struct {
+	UserID    uuid.UUID
+	IsRead    bool
 	ID        uuid.UUID
 	StickerID *uuid.UUID
 	Content   *string

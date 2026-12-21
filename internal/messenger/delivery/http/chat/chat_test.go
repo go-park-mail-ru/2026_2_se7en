@@ -785,6 +785,10 @@ func (m *mockChatUsecase) SearchMessages(context.Context, uuid.UUID, *uuid.UUID,
 	return m.messages, m.err
 }
 
+func (m *mockChatUsecase) GetInitialMessageWindow(ctx context.Context, userID, chatID uuid.UUID, limit int) (models.InitialMessageWindow, error) {
+	return models.InitialMessageWindow{Items: m.messages}, m.err
+}
+
 func (m *mockChatUsecase) GetForwardMessages(context.Context, uuid.UUID, uuid.UUID, int, *uuid.UUID) ([]models.Message, error) {
 	return m.messages, m.err
 }
@@ -1158,4 +1162,45 @@ func (m *mockChatUsecase) PreviewChannel(ctx context.Context, userID, chatID uui
 
 func (m *mockChatUsecase) SubscribeChannel(ctx context.Context, userID, chatID uuid.UUID) (*models.ChatDetail, error) {
 	return m.detail, m.err
+}
+
+func TestInitialMessageWindowOptIn(t *testing.T) {
+	id := uuid.New()
+	for _, tc := range []struct {
+		query   string
+		status  int
+		context bool
+	}{
+		{"from_unread=true&context=true", 200, true},
+		{"from_unread=true", 200, false},
+		{"from_unread=true&context=false", 200, false},
+		{"context=true", 400, false},
+		{"from_unread=true&context=bad", 400, false},
+		{"from_unread=true&context=true&before=" + id.String(), 400, false},
+		{"from_unread=true&context=true&after=" + id.String(), 400, false},
+		{"from_unread=true&context=true&q=search", 400, false},
+	} {
+		t.Run(tc.query, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/chats/"+id.String()+"/messages?"+tc.query, nil)
+			req.SetPathValue("id", id.String())
+			req = req.WithContext(middleware.NewAuthContext(req.Context(), uuid.New()))
+			rec := httptest.NewRecorder()
+			newTestChatDeliveryHttpImpl(&mockChatUsecase{}, &mockBroadcaster{}).HandleGetListMessages(rec, req)
+			if rec.Code != tc.status {
+				t.Fatalf("status %d, want %d", rec.Code, tc.status)
+			}
+			var fields map[string]json.RawMessage
+			if err := json.Unmarshal(rec.Body.Bytes(), &fields); err != nil {
+				t.Fatal(err)
+			}
+			for _, key := range []string{"context_included", "has_more_older", "has_more_newer"} {
+				if _, present := fields[key]; present != tc.context {
+					t.Fatalf("unexpected presence of %s: %t", key, present)
+				}
+			}
+			if tc.context && (string(fields["items"]) != "[]" || string(fields["context_included"]) != "true" || string(fields["has_more_newer"]) != "false" || string(fields["has_more_older"]) != "false") {
+				t.Fatalf("bad empty window %s", rec.Body)
+			}
+		})
+	}
 }

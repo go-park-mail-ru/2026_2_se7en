@@ -166,6 +166,10 @@ func (m *mockChatRepo) SearchMessages(context.Context, uuid.UUID, *uuid.UUID, *u
 	return m.messages, m.err
 }
 
+func (m *mockChatRepo) GetInitialMessageWindow(ctx context.Context, userID, chatID uuid.UUID, limit int) (models.InitialMessageWindow, error) {
+	return models.InitialMessageWindow{}, nil
+}
+
 func (m *mockChatRepo) GetForwardMessages(context.Context, uuid.UUID, uuid.UUID, int, *uuid.UUID) ([]models.Message, error) {
 	return m.messages, m.err
 }

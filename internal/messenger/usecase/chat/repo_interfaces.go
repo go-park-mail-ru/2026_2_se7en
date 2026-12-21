@@ -39,6 +39,7 @@ type ChatRepository interface {
 	MessageExists(ctx context.Context, chatID, messageID uuid.UUID) (bool, error)
 	GetNotificationMessage(ctx context.Context, userID, chatID, messageID uuid.UUID) (*models.NotificationMessage, error)
 	SearchMessages(ctx context.Context, userID uuid.UUID, chatID, before *uuid.UUID, limit int, query string) ([]models.Message, error)
+	GetInitialMessageWindow(ctx context.Context, userID, chatID uuid.UUID, limit int) (models.InitialMessageWindow, error)
 	GetForwardMessages(ctx context.Context, userID, chatID uuid.UUID, limit int, after *uuid.UUID) ([]models.Message, error)
 	GetListMessages(ctx context.Context, userID, chatID uuid.UUID, limit int, before *uuid.UUID) ([]models.Message, error)
 	GetMessageComments(ctx context.Context, userID, chatID, postID uuid.UUID, limit int, before *uuid.UUID) ([]models.Message, error)

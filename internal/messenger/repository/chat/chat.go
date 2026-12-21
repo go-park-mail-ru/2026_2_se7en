@@ -160,6 +160,8 @@ var sqlListUserChats = `
 			c.updated_at,
 			c.deleted_at,
 			last_message.id as message_id,
+ last_message.user_id as message_user_id,
+ last_message.is_read as message_is_read,
 			last_message.sticker_id as message_sticker_id,
 			last_message.content as message_content,
 			last_message.type as message_type,
@@ -198,6 +200,8 @@ var sqlListUserChats = `
 		left join lateral (
 			select
 				m.id,
+ m.user_id,
+ case when c.type = 'channel' then coalesce((m.created_at, m.id) <= (member.channel_read_at, member.channel_read_id), false) else m.is_read end as is_read,
 				m.sticker_id,
 				m.content,
 				m.type,
@@ -235,6 +239,8 @@ var sqlListUserChats = `
 		updated_at,
 		deleted_at,
 		message_id,
+ message_user_id,
+ message_is_read,
 		message_sticker_id,
 		message_content,
 		message_type,
@@ -299,7 +305,8 @@ func (r *ChatRepositoryImpl) GetListUserChats(
 	items := make([]*models.ChatListItem, 0)
 	for rows.Next() {
 		var dbItem ChatListItemDB
-		var messageID *uuid.UUID
+		var messageID, messageUserID *uuid.UUID
+		var messageIsRead *bool
 		var messageStickerID *uuid.UUID
 		var messageContent *string
 		var messageType *string
@@ -317,6 +324,8 @@ func (r *ChatRepositoryImpl) GetListUserChats(
 			&dbItem.Chat.UpdatedAt,
 			&dbItem.Chat.DeletedAt,
 			&messageID,
+			&messageUserID,
+			&messageIsRead,
 			&messageStickerID,
 			&messageContent,
 			&messageType,
@@ -330,9 +339,11 @@ func (r *ChatRepositoryImpl) GetListUserChats(
 			return nil, apperrors.WrapDatabase(err)
 		}
 
-		if messageID != nil && messageType != nil && messageCreatedAt != nil {
+		if messageID != nil && messageUserID != nil && messageIsRead != nil && messageType != nil && messageCreatedAt != nil {
 			dbItem.LastMessage = &MessagePreviewDB{
 				ID:        *messageID,
+				UserID:    *messageUserID,
+				IsRead:    *messageIsRead,
 				StickerID: messageStickerID,
 				Content:   messageContent,
 				Type:      *messageType,

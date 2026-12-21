@@ -76,6 +76,13 @@ type MessageAuthorResponse struct {
 	IconURL   *string   `json:"icon_url,omitempty"`
 }
 
+type InitialWindowResponse struct {
+	ListMessagesResponse
+	ContextIncluded bool `json:"context_included"`
+	HasMoreOlder    bool `json:"has_more_older"`
+	HasMoreNewer    bool `json:"has_more_newer"`
+}
+
 type ListMessagesResponse struct {
 	Items         []MessageResponse `json:"items"`
 	FirstUnreadID *uuid.UUID        `json:"first_unread_id,omitempty"`

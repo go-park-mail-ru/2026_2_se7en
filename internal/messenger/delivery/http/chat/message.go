@@ -201,6 +201,27 @@ func (d *ChatDeliveryHttpImpl) handleMessagePage(w http.ResponseWriter, r *http.
 		return
 	}
 
+	if window, present := q["context"]; present {
+		if len(window) != 1 || (window[0] != "true" && window[0] != "false") {
+			httperrors.WriteError(w, httperrors.NewBadRequest("Invalid context flag", nil))
+			return
+		}
+		if window[0] == "true" {
+			if !fromUnread || global || q.Has("after") || q.Has("before") || search != "" {
+				httperrors.WriteError(w, httperrors.NewBadRequest("Context requires an initial unread window", nil))
+				return
+			}
+			page, err := d.chatUsecase.GetInitialMessageWindow(r.Context(), userID, *chatID, limit)
+			if err != nil {
+				httperrors.WriteError(w, mapChatError(err))
+				return
+			}
+			response := MessagesToResponse(page.Items)
+			response.FirstUnreadID = page.FirstUnreadID
+			httpjson.WriteJSON(w, http.StatusOK, InitialWindowResponse{ListMessagesResponse: response, ContextIncluded: true, HasMoreOlder: page.HasMoreOlder, HasMoreNewer: page.HasMoreNewer})
+			return
+		}
+	}
 	var items []models.Message
 	switch {
 	case forward:

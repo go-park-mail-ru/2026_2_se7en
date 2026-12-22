@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 )
 
+//easyjson:json
 type User struct {
 	ID           uuid.UUID
 	Email        string

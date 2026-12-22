@@ -2,8 +2,8 @@ package registration
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
+	"github.com/mailru/easyjson"
 
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/postgres"
@@ -39,8 +39,11 @@ func (r *Repository) Mutate(ctx context.Context, email string, id uuid.UUID, fn 
 		p = nil
 	} else if err != nil {
 		return err
-	} else if err = json.Unmarshal(data, &p.User); err != nil {
-		return err
+	} else {
+		p.User = new(models.User)
+		if err = easyjson.Unmarshal(data, p.User); err != nil {
+			return err
+		}
 	}
 	next, err := fn(ctx, p)
 	if err != nil {
@@ -51,7 +54,7 @@ func (r *Repository) Mutate(ctx context.Context, email string, id uuid.UUID, fn 
 			_, err = tx.Exec(ctx, `delete from pending_registration where id=$1`, p.ID)
 		}
 	} else {
-		data, err = json.Marshal(next.User)
+		data, err = easyjson.Marshal(next.User)
 		if err != nil {
 			return err
 		}

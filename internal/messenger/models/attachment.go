@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 )
 
+//easyjson:json
 type Attachment struct {
 	ID          uuid.UUID `json:"id"`
 	Kind        string    `json:"kind"`
@@ -27,9 +28,15 @@ func (a *Attachment) SetURLs(chatID uuid.UUID) {
 	}
 }
 
+//easyjson:json
 type AttachmentSubmission struct {
 	ClientID uuid.UUID
 	Uploads  []uuid.UUID
 	Content  *string
 	ReplyID  *uuid.UUID
+}
+
+//easyjson:json
+type AttachmentStoredPreview struct {
+	PreviewSize int64 `json:"preview_size"`
 }

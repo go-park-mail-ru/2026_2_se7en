@@ -2,11 +2,10 @@ COVERAGE_FILE ?= coverage.out
 SWAG ?= $(shell go env GOPATH)/bin/swag
 PROTOC ?= protoc
 
-.PHONY: coverage generate_swagger generate_proto
+.PHONY: coverage generate generate_easyjson generate_swagger generate_proto
 
 coverage:
-	go test -coverpkg=./... -coverprofile=$(COVERAGE_FILE) ./...
-	go tool cover -func=$(COVERAGE_FILE)
+	bash scripts/coverage.sh "$(COVERAGE_FILE)"
 
 generate_swagger:
 	$(SWAG) init -g cmd/auth/main.go --v3.1 -o ./docs
@@ -19,3 +18,7 @@ generate_proto:
 		proto/auth/v1/users.proto \
 		proto/media/v1/files.proto \
 		proto/messenger/v1/ws.proto
+generate: generate_easyjson
+
+generate_easyjson:
+	bash scripts/generate-easyjson.sh

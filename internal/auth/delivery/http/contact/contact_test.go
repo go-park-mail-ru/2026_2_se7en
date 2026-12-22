@@ -12,6 +12,7 @@ import (
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/middleware"
 	"github.com/google/uuid"
+	"github.com/mailru/easyjson"
 	"go.uber.org/mock/gomock"
 )
 
@@ -52,6 +53,25 @@ func TestContactDelivery_HandleGetContactsList_Success(t *testing.T) {
 	}
 	if len(resp) != 1 || resp[0].Nickname != "friend" {
 		t.Errorf("unexpected response data: %+v", resp)
+	}
+}
+
+func TestContactListResponse_Empty(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		list ContactListResponse
+		want string
+	}{
+		{"nil list", nil, "null"},
+		{"empty list", ContactListResponse{}, "[]"},
+		{"no contacts from repository", ContactsToResponse(nil), "[]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := easyjson.Marshal(tc.list)
+			if err != nil || string(got) != tc.want {
+				t.Fatalf("got %s, error %v; want %s", got, err, tc.want)
+			}
+		})
 	}
 }
 

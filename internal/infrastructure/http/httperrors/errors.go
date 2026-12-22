@@ -1,10 +1,11 @@
 package httperrors
 
 import (
-	"encoding/json"
+	"github.com/mailru/easyjson"
 	"net/http"
 )
 
+//easyjson:json
 type ErrorDetail struct {
 	Field  string `json:"field"`
 	Reason string `json:"reason"`
@@ -18,6 +19,7 @@ type HTTPError struct {
 	Err     error
 }
 
+//easyjson:json
 type ErrorResponse struct {
 	Code    string        `json:"code"`
 	Message string        `json:"message"`
@@ -43,7 +45,7 @@ func (e *HTTPError) ToResponse() *ErrorResponse {
 func WriteError(w http.ResponseWriter, err *HTTPError) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(err.Status)
-	_ = json.NewEncoder(w).Encode(err.ToResponse())
+	_, _, _ = easyjson.MarshalToHTTPResponseWriter(err.ToResponse(), w)
 }
 
 func NewBadRequest(msg string, details []ErrorDetail) *HTTPError {

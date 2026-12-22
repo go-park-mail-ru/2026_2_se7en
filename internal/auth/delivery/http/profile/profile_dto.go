@@ -2,6 +2,7 @@ package profile
 
 import "github.com/google/uuid"
 
+//easyjson:json
 type ProfileResponse struct {
 	ID          uuid.UUID  `json:"id" format:"uuid"`
 	Email       string     `json:"email" format:"email"`
@@ -14,6 +15,7 @@ type ProfileResponse struct {
 	IconURL     *string    `json:"icon_url,omitempty"`
 }
 
+//easyjson:json
 type PublicProfileResponse struct {
 	ID        uuid.UUID  `json:"id" format:"uuid"`
 	Nickname  string     `json:"nickname"`
@@ -24,10 +26,12 @@ type PublicProfileResponse struct {
 	IconURL   *string    `json:"icon_url,omitempty"`
 }
 
+//easyjson:json
 type AvatarResponse struct {
 	IconURL string `json:"icon_url"`
 }
 
+//easyjson:json
 type UpdateProfileRequest struct {
 	Email       *string `json:"email,omitempty" format:"email"`
 	Nickname    *string `json:"nickname,omitempty"`

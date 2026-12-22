@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 )
 
+//easyjson:json
 type Profile struct {
 	ID        uuid.UUID
 	UserID    uuid.UUID

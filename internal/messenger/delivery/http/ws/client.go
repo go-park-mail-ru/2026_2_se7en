@@ -2,8 +2,8 @@ package ws
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
+	"github.com/mailru/easyjson"
 	"log/slog"
 	"sync"
 	"time"
@@ -211,7 +211,7 @@ func (c *Client) readPump() {
 		}
 
 		var action models.Action
-		if err := json.Unmarshal(data, &action); err != nil {
+		if err := easyjson.Unmarshal(data, &action); err != nil {
 			c.log.WarnContext(c.ctx, "invalid websocket JSON", logger.Error(err))
 
 			c.sendActionError("invalid_json")
@@ -235,7 +235,7 @@ func (c *Client) writePump() {
 			return
 		case event := <-c.send:
 			c.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
-			data, err := json.Marshal(event)
+			data, err := easyjson.Marshal(event)
 			if err != nil {
 				c.log.ErrorContext(c.ctx, "writePump failed", logger.Error(err))
 

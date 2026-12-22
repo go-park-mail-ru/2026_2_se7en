@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 )
 
+//easyjson:json
 type ContactResponse struct {
 	UserID        uuid.UUID  `json:"user_id" format:"uuid" binding:"required"`
 	ContactUserID uuid.UUID  `json:"contact_user_id" format:"uuid" binding:"required"`
@@ -20,11 +21,16 @@ type ContactResponse struct {
 	UpdatedAt     time.Time  `json:"updated_at" format:"date-time" binding:"required"`
 }
 
+//easyjson:json
+type ContactListResponse []ContactResponse
+
+//easyjson:json
 type CreateContactRequest struct {
 	Nickname  string  `json:"nickname" binding:"required"`
 	Pseudonym *string `json:"pseudonym,omitempty"`
 }
 
+//easyjson:json
 type DeleteContactRequest struct {
 	ContactUserID uuid.UUID `json:"contact_user_id" format:"uuid" binding:"required"`
 }

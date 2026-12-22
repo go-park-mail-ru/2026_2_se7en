@@ -35,11 +35,11 @@ func (d *ChatDeliveryHttpImpl) SetAttachmentServices(repo *chatrepo.ChatReposito
 func attachmentError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, chatrepo.ErrAttachmentConflict):
-		httpjson.WriteJSON(w, http.StatusConflict, map[string]string{"code": "attachment_conflict", "message": "Конфликт загрузки или превышена квота"})
+		httpjson.WriteJSON(w, http.StatusConflict, httperrors.ErrorResponse{Code: "attachment_conflict", Message: "Конфликт загрузки или превышена квота"})
 	case status.Code(err) == codes.InvalidArgument:
 		httperrors.WriteError(w, httperrors.NewBadRequest("Неподдерживаемый или повреждённый файл", nil))
 	case status.Code(err) == codes.ResourceExhausted:
-		httpjson.WriteJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"code": "file_too_large", "message": "Файл слишком большой"})
+		httpjson.WriteJSON(w, http.StatusRequestEntityTooLarge, httperrors.ErrorResponse{Code: "file_too_large", Message: "Файл слишком большой"})
 	default:
 		httperrors.WriteError(w, mapChatError(err))
 	}
@@ -123,7 +123,7 @@ func (d *ChatDeliveryHttpImpl) HandleUploadAttachment(w http.ResponseWriter, r *
 		return
 	}
 	completed = true
-	httpjson.WriteJSON(w, http.StatusCreated, map[string]any{"upload_id": id, "attachment": file, "expires_at": deadline.Add(24*time.Hour - 5*time.Minute).UTC()})
+	httpjson.WriteJSON(w, http.StatusCreated, uploadResponse{ID: id, Attachment: file, ExpiresAt: deadline.Add(24*time.Hour - 5*time.Minute).UTC()})
 }
 
 func (d *ChatDeliveryHttpImpl) HandleReadAttachment(w http.ResponseWriter, r *http.Request) {
@@ -277,5 +277,18 @@ func (d *ChatDeliveryHttpImpl) HandleListAttachments(w http.ResponseWriter, r *h
 		items = items[:limit]
 		next = &items[limit-1].ID
 	}
-	httpjson.WriteJSON(w, http.StatusOK, map[string]any{"items": items, "next_cursor": next})
+	httpjson.WriteJSON(w, http.StatusOK, attachmentPageResponse{Items: items, NextCursor: next})
+}
+
+//easyjson:json
+type uploadResponse struct {
+	ID         uuid.UUID         `json:"upload_id"`
+	Attachment models.Attachment `json:"attachment"`
+	ExpiresAt  time.Time         `json:"expires_at"`
+}
+
+//easyjson:json
+type attachmentPageResponse struct {
+	Items      []models.Attachment `json:"items"`
+	NextCursor *uuid.UUID          `json:"next_cursor"`
 }

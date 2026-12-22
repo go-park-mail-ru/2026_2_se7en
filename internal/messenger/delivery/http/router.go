@@ -19,7 +19,7 @@ type RouterDependencies struct {
 
 func RegisterRoutes(mux *http.ServeMux, deps RouterDependencies) {
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
-		httpjson.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+		httpjson.WriteJSON(w, http.StatusOK, httpjson.HealthResponse{Status: "ok"})
 	})
 	mux.Handle("GET /messages/search", deps.AuthMiddleware(http.HandlerFunc(deps.Chat.HandleSearchMessages)))
 	mux.Handle("GET /chats", deps.AuthMiddleware(http.HandlerFunc(deps.Chat.HandleGetListUserChats)))

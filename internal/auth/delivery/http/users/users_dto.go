@@ -2,6 +2,7 @@ package users
 
 import "github.com/google/uuid"
 
+//easyjson:json
 type UserSearchResponse struct {
 	UserID    uuid.UUID  `json:"user_id" format:"uuid"`
 	Nickname  string     `json:"nickname"`
@@ -13,6 +14,7 @@ type UserSearchResponse struct {
 	IsContact bool       `json:"is_contact"`
 }
 
+//easyjson:json
 type UsersListResponse struct {
 	Items      []UserSearchResponse `json:"items"`
 	NextOffset *int                 `json:"next_offset,omitempty"`

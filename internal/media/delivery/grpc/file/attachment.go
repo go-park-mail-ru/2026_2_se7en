@@ -4,9 +4,9 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/postgres"
+	"github.com/mailru/easyjson"
 	"io"
 	"mime"
 	"net/http"
@@ -195,11 +195,8 @@ func inspectAttachment(ctx context.Context, file *os.File, name string, size int
 	probeCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	out, err := exec.CommandContext(probeCtx, "ffprobe", "-v", "error", "-max_alloc", "67108864", "-protocol_whitelist", "file", "-format_whitelist", inputFormats, "-select_streams", "v:0", "-show_entries", "stream=width,height:format=duration", "-of", "json", file.Name()).Output()
-	var result struct {
-		Streams []struct{ Width, Height int32 }
-		Format  struct{ Duration string }
-	}
-	if err != nil || json.Unmarshal(out, &result) != nil || len(result.Streams) != 1 {
+	var result probeResult
+	if err != nil || easyjson.Unmarshal(out, &result) != nil || len(result.Streams) != 1 {
 		return nil, invalid
 	}
 	metadata.Width, metadata.Height = result.Streams[0].Width, result.Streams[0].Height
@@ -264,4 +261,21 @@ func (d *FileDeliveryGrpcImpl) RemoveAttachment(ctx context.Context, req *pb.Att
 		}
 	}
 	return &pb.DeleteFileResponse{Deleted: true}, nil
+}
+
+//easyjson:json
+type probeStream struct {
+	Width  int32 `json:"width"`
+	Height int32 `json:"height"`
+}
+
+//easyjson:json
+type probeResult struct {
+	Streams []probeStream `json:"streams"`
+	Format  probeFormat   `json:"format"`
+}
+
+//easyjson:json
+type probeFormat struct {
+	Duration string `json:"duration"`
 }

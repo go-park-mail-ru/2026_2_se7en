@@ -44,6 +44,7 @@ type PendingRegistration struct {
 	SendUntil    time.Time
 }
 
+//easyjson:json
 type RegistrationChallenge struct {
 	RegistrationID uuid.UUID `json:"registration_id"`
 	Email          string    `json:"email"`

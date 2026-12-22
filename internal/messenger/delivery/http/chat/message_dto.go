@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 )
 
+//easyjson:json
 type CreateMessageRequest struct {
 	UploadIDs        []uuid.UUID `json:"upload_ids,omitempty"`
 	ClientMessageID  uuid.UUID   `json:"client_message_id,omitempty"`
@@ -19,6 +20,7 @@ type CreateMessageRequest struct {
 	Type             string      `json:"type" `
 }
 
+//easyjson:json
 type UpdateMessageRequest struct {
 	AttachmentCaption bool   `json:"attachment_caption,omitempty"`
 	Content           string `json:"content"`
@@ -38,6 +40,7 @@ func (r *UpdateMessageRequest) IsValid() []httperrors.ErrorDetail {
 	return nil
 }
 
+//easyjson:json
 type MessageResponse struct {
 	Attachments   []models.Attachment    `json:"attachments,omitempty"`
 	ChatName      string                 `json:"chat_name,omitempty"`
@@ -59,6 +62,7 @@ type MessageResponse struct {
 	UpdatedAt     time.Time              `json:"updated_at" format:"date-time"`
 }
 
+//easyjson:json
 type MessageReplyResponse struct {
 	ID        uuid.UUID  `json:"id" format:"uuid"`
 	UserID    *uuid.UUID `json:"user_id,omitempty" format:"uuid"`
@@ -68,6 +72,7 @@ type MessageReplyResponse struct {
 	IsDeleted *bool      `json:"is_deleted,omitempty"`
 }
 
+//easyjson:json
 type MessageAuthorResponse struct {
 	UserID    uuid.UUID `json:"user_id" format:"uuid"`
 	Nickname  string    `json:"nickname"`
@@ -76,6 +81,7 @@ type MessageAuthorResponse struct {
 	IconURL   *string   `json:"icon_url,omitempty"`
 }
 
+//easyjson:json
 type InitialWindowResponse struct {
 	ListMessagesResponse
 	ContextIncluded bool `json:"context_included"`
@@ -83,6 +89,7 @@ type InitialWindowResponse struct {
 	HasMoreNewer    bool `json:"has_more_newer"`
 }
 
+//easyjson:json
 type ListMessagesResponse struct {
 	Items         []MessageResponse `json:"items"`
 	FirstUnreadID *uuid.UUID        `json:"first_unread_id,omitempty"`

@@ -28,7 +28,7 @@ type RouterDependencies struct {
 
 func RegisterRoutes(mux *http.ServeMux, deps RouterDependencies) {
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
-		httpjson.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+		httpjson.WriteJSON(w, http.StatusOK, httpjson.HealthResponse{Status: "ok"})
 	})
 	mux.Handle("GET /csrf", deps.AuthMiddleware(http.HandlerFunc(deps.CSRFToken)))
 

@@ -1,11 +1,12 @@
 package httpjson
 
 import (
-	"encoding/json"
-	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/httperrors"
 	"log/slog"
 	"net/http"
 
+	"github.com/mailru/easyjson"
+
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/httperrors"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
 )
 
@@ -15,13 +16,18 @@ type Validatable interface {
 
 type Handler[T any] func(w http.ResponseWriter, r *http.Request, req *T) *httperrors.HTTPError
 
-type JSONDecoder[T any] struct {
+type requestPointer[T any] interface {
+	*T
+	easyjson.Unmarshaler
+}
+
+type JSONDecoder[T any, P requestPointer[T]] struct {
 	log *slog.Logger
 
 	handler Handler[T]
 }
 
-func (d *JSONDecoder[T]) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (d *JSONDecoder[T, P]) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var req T
 
 	if r.Body == nil {
@@ -30,7 +36,7 @@ func (d *JSONDecoder[T]) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = r.Body.Close() }()
 
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := easyjson.UnmarshalFromReader(r.Body, P(&req)); err != nil {
 		d.log.WarnContext(r.Context(), "invalid request JSON", logger.Error(err))
 
 		httperrors.WriteError(w, httperrors.NewBadRequest("Invalid JSON format", nil))
@@ -56,16 +62,31 @@ func (d *JSONDecoder[T]) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func NewJSONDecoder[T any](handler Handler[T], baseLog *slog.Logger) http.Handler {
-	return &JSONDecoder[T]{
+func NewJSONDecoder[T any, P requestPointer[T]](handler Handler[T], baseLog *slog.Logger) http.Handler {
+	return &JSONDecoder[T, P]{
 		log: logger.Scope(baseLog, logger.LayerTools, logger.ModuleJSON),
 
 		handler: handler,
 	}
 }
 
-func WriteJSON(w http.ResponseWriter, status int, v any) {
+func WriteJSON(w http.ResponseWriter, status int, v easyjson.Marshaler) {
+	data, err := easyjson.Marshal(v)
+	if err != nil {
+		http.Error(w, "JSON encoding failed", http.StatusInternalServerError)
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
+	_, _ = w.Write(data)
+}
+
+//easyjson:json
+type HealthResponse struct {
+	Status string `json:"status"`
+}
+
+//easyjson:json
+type CSRFResponse struct {
+	Token string `json:"csrf_token"`
 }

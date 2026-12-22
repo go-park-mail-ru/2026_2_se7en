@@ -2,8 +2,8 @@ package chat
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
+	"github.com/mailru/easyjson"
 
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/apperrors"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/models"
@@ -45,7 +45,7 @@ func (r *ChatRepositoryImpl) ReserveAttachment(ctx context.Context, user, chat, 
 }
 
 func (r *ChatRepositoryImpl) FinishAttachment(ctx context.Context, data models.Attachment) error {
-	raw, err := json.Marshal(data)
+	raw, err := easyjson.Marshal(data)
 	if err != nil {
 		return err
 	}
@@ -71,7 +71,7 @@ func (r *ChatRepositoryImpl) findAttachmentRequest(ctx context.Context, tx pgx.T
 	if _, err := tx.Exec(ctx, "select pg_advisory_xact_lock(hashtextextended($1, 1))", user.String()+chat.String()+request.ClientID.String()); err != nil {
 		return uuid.Nil, apperrors.WrapDatabase(err)
 	}
-	raw, _ := json.Marshal(request)
+	raw, _ := easyjson.Marshal(request)
 	var id uuid.UUID
 	var matches bool
 	err := tx.QueryRow(ctx, "select id, attachment_request=$4::jsonb from message where user_id=$1 and chat_id=$2 and client_message_id=$3", user, chat, request.ClientID, raw).Scan(&id, &matches)
@@ -101,7 +101,7 @@ func attachUploads(ctx context.Context, tx pgx.Tx, user, chat, message uuid.UUID
 			return nil, apperrors.WrapDatabase(err)
 		}
 		var data models.Attachment
-		if err = json.Unmarshal(raw, &data); err != nil {
+		if err = easyjson.Unmarshal(raw, &data); err != nil {
 			return nil, err
 		}
 		total += data.SizeBytes
@@ -114,7 +114,7 @@ func attachUploads(ctx context.Context, tx pgx.Tx, user, chat, message uuid.UUID
 		data.SetURLs(chat)
 		attachments = append(attachments, data)
 	}
-	raw, _ := json.Marshal(request)
+	raw, _ := easyjson.Marshal(request)
 	if _, err := tx.Exec(ctx, "update message set client_message_id=$2, attachment_request=$3 where id=$1", message, request.ClientID, raw); err != nil {
 		return nil, apperrors.WrapDatabase(err)
 	}
@@ -182,13 +182,12 @@ func (r *ChatRepositoryImpl) GetVisibleAttachment(ctx context.Context, user, cha
 		return models.Attachment{}, apperrors.WrapDatabase(err)
 	}
 	var a models.Attachment
-	var extra struct {
-		PreviewSize int64 `json:"preview_size"`
-	}
-	if err = json.Unmarshal(raw, &a); err != nil {
+
+	if err = easyjson.Unmarshal(raw, &a); err != nil {
 		return a, err
 	}
-	if err = json.Unmarshal(raw, &extra); err != nil {
+	var extra models.AttachmentStoredPreview
+	if err = easyjson.Unmarshal(raw, &extra); err != nil {
 		return a, err
 	}
 	a.PreviewSize = extra.PreviewSize

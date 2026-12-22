@@ -91,9 +91,7 @@ func (p *CSRFProtection) Token(w http.ResponseWriter, r *http.Request) {
 		httperrors.WriteError(w, httperrors.NewUnauthorized("Invalid session"))
 		return
 	}
-	httpjson.WriteJSON(w, http.StatusOK, map[string]string{
-		"csrf_token": p.tokens.Create(sessionID, userID, time.Now().Add(csrfTokenTTL).Unix()),
-	})
+	httpjson.WriteJSON(w, http.StatusOK, httpjson.CSRFResponse{Token: p.tokens.Create(sessionID, userID, time.Now().Add(csrfTokenTTL).Unix())})
 }
 
 func csrfSession(r *http.Request) (uuid.UUID, uuid.UUID, bool) {

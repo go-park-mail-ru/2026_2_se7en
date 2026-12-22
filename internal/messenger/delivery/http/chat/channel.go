@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 )
 
+//easyjson:json
 type CreateChannelRequest struct {
 	IsPublic        bool    `json:"is_public"`
 	CommentsEnabled *bool   `json:"comments_enabled,omitempty"`
@@ -24,6 +25,7 @@ func (r *CreateChannelRequest) IsValid() []httperrors.ErrorDetail {
 	return fields.IsValid()
 }
 
+//easyjson:json
 type AdvanceChannelReadRequest struct {
 	MessageID uuid.UUID `json:"message_id" format:"uuid"`
 }

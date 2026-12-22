@@ -2,6 +2,7 @@ package contact
 
 import (
 	"errors"
+	"github.com/mailru/easyjson/jwriter"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -72,7 +73,7 @@ func (d *ContactDeliveryHttpImpl) HandleGetContactsList(w http.ResponseWriter, r
 		return
 	}
 
-	httpjson.WriteJSON(w, http.StatusOK, ContactsToResponse(contacts))
+	httpjson.WriteJSON(w, http.StatusOK, contactList(ContactsToResponse(contacts)))
 }
 
 // HandleCreateContact godoc
@@ -145,4 +146,21 @@ func (d *ContactDeliveryHttpImpl) HandleDeleteContact(w http.ResponseWriter, r *
 
 	w.WriteHeader(http.StatusNoContent)
 	return nil
+}
+
+type contactList []ContactResponse
+
+func (list contactList) MarshalEasyJSON(w *jwriter.Writer) {
+	if list == nil {
+		w.RawString("null")
+		return
+	}
+	w.RawByte('[')
+	for i, item := range list {
+		if i > 0 {
+			w.RawByte(',')
+		}
+		item.MarshalEasyJSON(w)
+	}
+	w.RawByte(']')
 }

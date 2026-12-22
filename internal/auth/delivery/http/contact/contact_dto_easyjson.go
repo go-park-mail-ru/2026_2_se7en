@@ -386,3 +386,73 @@ func (v *ContactResponse) UnmarshalJSON(data []byte) error {
 func (v *ContactResponse) UnmarshalEasyJSON(l *jlexer.Lexer) {
 	easyjson16c72050DecodeGithubComGoParkMailRu20262Se7enInternalAuthDeliveryHttpContact2(l, v)
 }
+func easyjson16c72050DecodeGithubComGoParkMailRu20262Se7enInternalAuthDeliveryHttpContact3(in *jlexer.Lexer, out *ContactListResponse) {
+	isTopLevel := in.IsStart()
+	if in.IsNull() {
+		in.Skip()
+		*out = nil
+	} else {
+		in.Delim('[')
+		if *out == nil {
+			if !in.IsDelim(']') {
+				*out = make(ContactListResponse, 0, 0)
+			} else {
+				*out = ContactListResponse{}
+			}
+		} else {
+			*out = (*out)[:0]
+		}
+		for !in.IsDelim(']') {
+			var v1 ContactResponse
+			if in.IsNull() {
+				in.Skip()
+			} else {
+				(v1).UnmarshalEasyJSON(in)
+			}
+			*out = append(*out, v1)
+			in.WantComma()
+		}
+		in.Delim(']')
+	}
+	if isTopLevel {
+		in.Consumed()
+	}
+}
+func easyjson16c72050EncodeGithubComGoParkMailRu20262Se7enInternalAuthDeliveryHttpContact3(out *jwriter.Writer, in ContactListResponse) {
+	if in == nil && (out.Flags&jwriter.NilSliceAsEmpty) == 0 {
+		out.RawString("null")
+	} else {
+		out.RawByte('[')
+		for v2, v3 := range in {
+			if v2 > 0 {
+				out.RawByte(',')
+			}
+			(v3).MarshalEasyJSON(out)
+		}
+		out.RawByte(']')
+	}
+}
+
+// MarshalJSON supports json.Marshaler interface
+func (v ContactListResponse) MarshalJSON() ([]byte, error) {
+	w := jwriter.Writer{}
+	easyjson16c72050EncodeGithubComGoParkMailRu20262Se7enInternalAuthDeliveryHttpContact3(&w, v)
+	return w.Buffer.BuildBytes(), w.Error
+}
+
+// MarshalEasyJSON supports easyjson.Marshaler interface
+func (v ContactListResponse) MarshalEasyJSON(w *jwriter.Writer) {
+	easyjson16c72050EncodeGithubComGoParkMailRu20262Se7enInternalAuthDeliveryHttpContact3(w, v)
+}
+
+// UnmarshalJSON supports json.Unmarshaler interface
+func (v *ContactListResponse) UnmarshalJSON(data []byte) error {
+	r := jlexer.Lexer{Data: data}
+	easyjson16c72050DecodeGithubComGoParkMailRu20262Se7enInternalAuthDeliveryHttpContact3(&r, v)
+	return r.Error()
+}
+
+// UnmarshalEasyJSON supports easyjson.Unmarshaler interface
+func (v *ContactListResponse) UnmarshalEasyJSON(l *jlexer.Lexer) {
+	easyjson16c72050DecodeGithubComGoParkMailRu20262Se7enInternalAuthDeliveryHttpContact3(l, v)
+}

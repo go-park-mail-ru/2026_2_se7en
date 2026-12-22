@@ -2,6 +2,7 @@ package httpjson_test
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/delivery/http/auth"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/httperrors"
 	httpjson "github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/json"
+	"github.com/mailru/easyjson/jwriter"
 )
 
 func TestJSONDecoderResponses(t *testing.T) {
@@ -54,5 +56,29 @@ func TestJSONDecoderResponses(t *testing.T) {
 	handler.ServeHTTP(response, req)
 	if response.Code != 400 {
 		t.Fatalf("nil body status = %d", response.Code)
+	}
+}
+
+type failingResponse struct{}
+
+func (failingResponse) MarshalEasyJSON(w *jwriter.Writer) {
+	w.Error = errors.New("private encoding detail")
+}
+
+func TestWriteJSON_EncodingError(t *testing.T) {
+	rec := httptest.NewRecorder()
+	httpjson.WriteJSON(rec, http.StatusOK, failingResponse{})
+	if rec.Code != http.StatusInternalServerError || rec.Result().Header.Get("Content-Type") != "application/json" {
+		t.Fatalf("unexpected status/headers: %d %v", rec.Code, rec.Result().Header)
+	}
+	var body struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("invalid error JSON: %v", err)
+	}
+	if body.Code != "INTERNAL_ERROR" || body.Message != "JSON encoding failed" || strings.Contains(rec.Body.String(), "private encoding detail") {
+		t.Fatalf("unexpected error body: %s", rec.Body.String())
 	}
 }

@@ -22,6 +22,9 @@ type ContactResponse struct {
 }
 
 //easyjson:json
+type ContactListResponse []ContactResponse
+
+//easyjson:json
 type CreateContactRequest struct {
 	Nickname  string  `json:"nickname" binding:"required"`
 	Pseudonym *string `json:"pseudonym,omitempty"`

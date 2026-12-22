@@ -35,7 +35,15 @@ func TestUsersDelivery_HandleGetUsersList_SuccessAndPagination(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	var response UsersListResponse
+	var response struct {
+		Items []struct {
+			UserID    uuid.UUID `json:"user_id"`
+			IsOnline  bool      `json:"is_online"`
+			IsContact bool      `json:"is_contact"`
+			IconURL   *string   `json:"icon_url"`
+		} `json:"items"`
+		NextOffset *int `json:"next_offset"`
+	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
@@ -58,7 +66,10 @@ func TestUsersDelivery_HandleGetUsersList_EmptyQuerySkipsRepository(t *testing.T
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status/body = %d/%s", rec.Code, rec.Body.String())
 	}
-	var response UsersListResponse
+	var response struct {
+		Items      []json.RawMessage `json:"items"`
+		NextOffset json.RawMessage   `json:"next_offset"`
+	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil || response.Items == nil || len(response.Items) != 0 || response.NextOffset != nil {
 		t.Fatalf("want empty items array without next offset, got %s: %v", rec.Body.String(), err)
 	}

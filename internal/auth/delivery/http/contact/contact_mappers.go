@@ -26,8 +26,8 @@ func ContactToResponse(c models.Contact) ContactResponse {
 	}
 }
 
-func ContactsToResponse(contacts []models.Contact) []ContactResponse {
-	result := make([]ContactResponse, 0, len(contacts))
+func ContactsToResponse(contacts []models.Contact) ContactListResponse {
+	result := make(ContactListResponse, 0, len(contacts))
 	for _, c := range contacts {
 		result = append(result, ContactToResponse(c))
 	}

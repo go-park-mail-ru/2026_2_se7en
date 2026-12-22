@@ -73,7 +73,7 @@ func NewJSONDecoder[T any, P requestPointer[T]](handler Handler[T], baseLog *slo
 func WriteJSON(w http.ResponseWriter, status int, v easyjson.Marshaler) {
 	data, err := easyjson.Marshal(v)
 	if err != nil {
-		http.Error(w, "JSON encoding failed", http.StatusInternalServerError)
+		httperrors.WriteError(w, httperrors.NewInternalError("JSON encoding failed", err))
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")

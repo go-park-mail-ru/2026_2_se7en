@@ -43,11 +43,6 @@ jobs:
     needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    permissions:
-      contents: read
-      packages: write
-    env:
-      REGISTRY_PREFIX: ghcr.io/${{ github.repository }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -56,14 +51,6 @@ jobs:
         with:
           go-version-file: go.mod
       - run: bash scripts/build-release.sh
-      - if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
-        env:
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          for service in auth messenger media; do
-            docker push "$REGISTRY_PREFIX/$service:$GITHUB_SHA"
-          done
       - if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:

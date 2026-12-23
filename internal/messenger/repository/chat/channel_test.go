@@ -31,7 +31,11 @@ func TestPrivateChannelPostgres(t *testing.T) {
 	if _, err := db.Exec(ctx, "create schema "+schema); err != nil {
 		t.Fatal(err)
 	}
-	defer db.Exec(ctx, "drop schema "+schema+" cascade")
+	defer func() {
+		if _, err := db.Exec(ctx, "drop schema "+schema+" cascade"); err != nil {
+			t.Error(err)
+		}
+	}()
 
 	config, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
@@ -43,12 +47,15 @@ func TestPrivateChannelPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	sql, err := os.ReadFile("../../../../migrations/messenger/001_init.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, string(sql)); err != nil {
-		t.Fatal(err)
+	for _, file := range []string{"001_init.sql", "008_message_views.sql"} {
+		sql, err := os.ReadFile("../../../../migrations/messenger/" + file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		up, _, _ := strings.Cut(string(sql), "---- create above / drop below ----")
+		if _, err := pool.Exec(ctx, up); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	migration, err := os.ReadFile("../../../../migrations/messenger/006_channel_read_position.sql")

@@ -90,7 +90,7 @@ func (s *Sender) send(ctx context.Context, to, subject, body string) error {
 		return failed(ctx, "dial", err)
 	}
 	defer conn.Close()
-	stop := context.AfterFunc(ctx, func() { conn.Close() })
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
 	deadline, _ := ctx.Deadline()
 	if err = conn.SetDeadline(deadline); err != nil {

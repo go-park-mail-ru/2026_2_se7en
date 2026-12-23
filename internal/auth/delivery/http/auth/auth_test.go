@@ -7,21 +7,25 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/models"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/cookie"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/httperrors"
+	httpjson "github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/json"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/middleware"
 	"github.com/google/uuid"
 )
 
 type mockAuthUsecase struct {
-	loginResult *models.UserWithSession
-	loginErr    error
-	meResult    *models.UserWithSession
-	meErr       error
-	logoutErr   error
-	loginEmail  string
+	loginResult    *models.UserWithSession
+	loginErr       error
+	meResult       *models.UserWithSession
+	meErr          error
+	logoutErr      error
+	loginEmail     string
+	updatePassword func(uuid.UUID, string, string) error
 }
 
 type mockSessionDisconnecter struct {
@@ -48,7 +52,7 @@ func (m *mockAuthUsecase) Logout(ctx context.Context, sessionID uuid.UUID) error
 }
 
 func (m *mockAuthUsecase) UpdatePassword(ctx context.Context, userID uuid.UUID, oldPassword, newPassword string) error {
-	return nil
+	return m.updatePassword(userID, oldPassword, newPassword)
 }
 
 func TestAuthDelivery_HandleLogin_Success(t *testing.T) {
@@ -242,6 +246,68 @@ func TestAuthDelivery_HandleLogout_Errors(t *testing.T) {
 
 			if rec.Code != tt.wantStatus {
 				t.Errorf("%s: expected status %d, got %d", tt.name, tt.wantStatus, rec.Code)
+			}
+		})
+	}
+}
+
+func TestAuthDelivery_HandleUpdatePassword(t *testing.T) {
+	const valid = `{"old_password":"old-password","new_password":"new-password"}`
+	userID := uuid.New()
+	for _, tc := range []struct {
+		name     string
+		body     string
+		guest    bool
+		wantCall bool
+		err      error
+		status   int
+		reason   string
+	}{
+		{name: "success", body: valid, wantCall: true, status: http.StatusNoContent},
+		{name: "no session", body: valid, guest: true, status: http.StatusUnauthorized},
+		{name: "missing old password", body: `{"new_password":"new-password"}`, status: http.StatusBadRequest, reason: "required"},
+		{name: "short new password", body: `{"old_password":"old-password","new_password":"abc"}`, status: http.StatusBadRequest, reason: "invalid_length"},
+		{name: "wrong old password", body: valid, wantCall: true, err: models.ErrInvalidCredentials, status: http.StatusBadRequest, reason: "invalid_old_password"},
+		{name: "storage failure", body: valid, wantCall: true, err: errors.New("private database error"), status: http.StatusInternalServerError},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			called := false
+			uc := &mockAuthUsecase{updatePassword: func(id uuid.UUID, oldPassword, newPassword string) error {
+				if called || id != userID || oldPassword != "old-password" || newPassword != "new-password" {
+					t.Fatal("unexpected password update")
+				}
+				called = true
+				return tc.err
+			}}
+			delivery := NewAuthDeliveryHttpImpl(uc, nil, slog.Default())
+			handler := httpjson.NewJSONDecoder(delivery.HandleUpdatePassword, slog.Default())
+			req := httptest.NewRequest(http.MethodPatch, "/profile/password", strings.NewReader(tc.body))
+			if !tc.guest {
+				req = req.WithContext(middleware.NewAuthContext(req.Context(), userID))
+			}
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			if rec.Code != tc.status || called != tc.wantCall {
+				t.Fatalf("status %d, called %t, response %s", rec.Code, called, rec.Body)
+			}
+			if tc.status == http.StatusNoContent {
+				if rec.Body.Len() != 0 {
+					t.Fatal("expected an empty response")
+				}
+				return
+			}
+			var resp httperrors.ErrorResponse
+			if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+				t.Fatal(err)
+			}
+			if tc.reason != "" && (len(resp.Details) != 1 || resp.Details[0].Reason != tc.reason) {
+				t.Fatalf("unexpected validation details: %+v", resp.Details)
+			}
+			if tc.err == models.ErrInvalidCredentials && resp.Details[0].Field != "old_password" {
+				t.Fatalf("wrong field: %s", resp.Details[0].Field)
+			}
+			if tc.status == http.StatusInternalServerError && strings.Contains(rec.Body.String(), tc.err.Error()) {
+				t.Fatal("response exposed internal error")
 			}
 		})
 	}

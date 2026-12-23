@@ -43,8 +43,14 @@ func grpcConnection(t *testing.T, register func(*grpc.Server)) *grpc.ClientConn 
 	listener := bufconn.Listen(1 << 20)
 	server := grpc.NewServer(grpc.UnaryInterceptor(grpcmiddleware.RequestIDUnaryServerInterceptor))
 	register(server)
-	go server.Serve(listener)
-	t.Cleanup(server.Stop)
+	done := make(chan error, 1)
+	go func() { done <- server.Serve(listener) }()
+	t.Cleanup(func() {
+		server.Stop()
+		if err := <-done; err != nil && err != grpc.ErrServerStopped {
+			t.Error(err)
+		}
+	})
 
 	conn, err := grpc.NewClient("passthrough:///test",
 		grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) {
@@ -56,7 +62,7 @@ func grpcConnection(t *testing.T, register func(*grpc.Server)) *grpc.ClientConn 
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { conn.Close() })
+	t.Cleanup(func() { _ = conn.Close() })
 	return conn
 }
 

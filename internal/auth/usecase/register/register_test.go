@@ -299,7 +299,9 @@ func TestConcurrentVerificationConsumesOnce(t *testing.T) {
 		go func() { _, err := uc.Verify(ctx, challenge.RegistrationID, mail.code); results <- err }()
 	}
 	first, second := <-results, <-results
-	if !((first == nil && errors.Is(second, models.ErrRegistrationNotFound)) || (second == nil && errors.Is(first, models.ErrRegistrationNotFound))) {
+	firstWon := first == nil && errors.Is(second, models.ErrRegistrationNotFound)
+	secondWon := second == nil && errors.Is(first, models.ErrRegistrationNotFound)
+	if !firstWon && !secondWon {
 		t.Fatalf("results: %v, %v", first, second)
 	}
 }

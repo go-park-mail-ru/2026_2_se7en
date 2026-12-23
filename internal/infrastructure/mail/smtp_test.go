@@ -60,7 +60,10 @@ func TestProviderDelayedAcceptance(t *testing.T) {
 			return
 		}
 		defer c.Close()
-		c.SetDeadline(time.Now().Add(10 * time.Second))
+		if e = c.SetDeadline(time.Now().Add(10 * time.Second)); e != nil {
+			done <- e
+			return
+		}
 		r := textproto.NewReader(bufio.NewReader(c))
 		write := func(v string) error { _, e := fmt.Fprint(c, v+"\r\n"); return e }
 		if e = write("220 test"); e != nil {

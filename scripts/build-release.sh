@@ -10,7 +10,7 @@ cleanup() {
 trap cleanup EXIT
 mkdir "$out/bin"
 for service in auth messenger media; do
-  image="${REGISTRY_PREFIX:?}/$service:${GITHUB_SHA:?}"
+  image="se7en-ci/$service:${GITHUB_SHA:?}"
   docker build --build-arg "SERVICE=$service" -t "$image" .
   container=$(docker create "$image")
   docker cp "$container:/app/server" "$out/bin/$service"

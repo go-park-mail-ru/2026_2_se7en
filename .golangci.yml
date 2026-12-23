@@ -3,6 +3,5 @@ linters:
   default: standard
   exclusions:
     rules:
-      # Best-effort cleanup after the main operation has already completed.
       - linters: [errcheck]
         source: '^\s*defer (\w+(\.\w+)*\.Close\(\)|\w+\.Rollback\(ctx\)|os\.Remove\(.+\))$'

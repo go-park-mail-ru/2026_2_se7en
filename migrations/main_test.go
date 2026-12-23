@@ -10,7 +10,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// CI supplies a disposable cluster whose messenger role can create databases.
 func TestForward(t *testing.T) {
 	dsn := os.Getenv("SE7EN_MIGRATION_TEST_DSN")
 	if dsn == "" {
@@ -21,7 +20,7 @@ func TestForward(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer admin.Close(ctx) //nolint:errcheck // test cleanup
+	defer admin.Close(ctx) //nolint:errcheck
 	for service, files := range map[string][]string{
 		"auth":      {"001_init.sql", "006_registration_send.sql"},
 		"media":     {"001_init.sql"},
@@ -42,7 +41,7 @@ func TestForward(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer conn.Close(ctx) //nolint:errcheck // test cleanup
+			defer conn.Close(ctx) //nolint:errcheck
 			for _, name := range files {
 				sql, err := os.ReadFile(service + "/" + name)
 				if err != nil {

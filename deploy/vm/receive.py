@@ -1,4 +1,3 @@
-"""Root-owned SSH receiver. Install out of band, never from an incoming release."""
 import hashlib
 import os
 from pathlib import Path
@@ -45,7 +44,6 @@ def verify(side, token, digest):
 
 
 def unpack(side, archive, release):
-    # Copy ordinary files only. Do not preserve ownership, modes, links or devices.
     required = BINARIES if side == "backend" else {"dist/index.html", "dist/sw.js"}
     seen = set()
     with tarfile.open(fileobj=archive, mode="r:") as tar:
@@ -95,7 +93,6 @@ def receive(side, stream):
             shutil.rmtree(release)
             raise
     signal.alarm(0)
-    # No incoming scripts or shell expressions. Only the pre-installed activator runs.
     subprocess.run(["/usr/bin/bash", f"/usr/local/lib/se7en-ci/{side}.sh",
                     str(release), sha, run], stdin=subprocess.DEVNULL, check=True)
 
@@ -104,5 +101,4 @@ if __name__ == "__main__":
     try:
         receive(sys.argv[1], sys.stdin.buffer)
     except Exception as exc:
-        # Never echo the JWT, attacker-controlled input, or service credentials.
         sys.exit(f"Release rejected ({type(exc).__name__})")

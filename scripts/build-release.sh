@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Produce the same binaries for the registry and the existing systemd host.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d)

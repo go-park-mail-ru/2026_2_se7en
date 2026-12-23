@@ -1,4 +1,3 @@
-// Command migrate applies only forward migrations to an existing service database.
 package main
 
 import (
@@ -32,7 +31,7 @@ func main() {
 	if err != nil {
 		log.Fatal("cannot connect to service database")
 	}
-	defer conn.Close(ctx) //nolint:errcheck // process is exiting
+	defer conn.Close(ctx) //nolint:errcheck
 	if conn.Config().Database != service || conn.Config().User != service {
 		log.Fatal("unexpected database or role")
 	}

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Run as root on the existing systemd host. Keep DB, uploads, TLS and dotenv paths intact.
 set -Eeuo pipefail
 release=${1:?}
 sha=${2:?}
@@ -23,8 +22,6 @@ for name in "${services[@]}"; do
   runuser -u postgres -- pg_dump -Fc -d "$name" > "$backup/$name.dump"
   pg_restore -l "$backup/$name.dump" >/dev/null
 done
-# Only additive, backwards-compatible SQL is admitted to the forward directory.
-# A rollback restores binaries, never a database over newer user data.
 for name in "${services[@]}"; do
   systemd-run --quiet --wait --collect --uid=ubuntu -p NoNewPrivileges=yes \
     -p "EnvironmentFile=/home/ubuntu/se7en/deploy/$name.env" "$release/bin/migrate" "$name"

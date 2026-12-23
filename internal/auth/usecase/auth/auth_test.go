@@ -17,6 +17,9 @@ type mockUserRepo struct {
 	user         *models.User
 	err          error
 	queriedEmail string
+	updatedID    uuid.UUID
+	updatedHash  string
+	updateErr    error
 }
 
 func (m *mockUserRepo) FindByEmail(ctx context.Context, email string) (*models.User, error) {
@@ -27,7 +30,8 @@ func (m *mockUserRepo) FindByID(ctx context.Context, userID uuid.UUID) (*models.
 	return m.user, m.err
 }
 func (m *mockUserRepo) UpdatePassword(ctx context.Context, userID uuid.UUID, passwordHash string) error {
-	return m.err
+	m.updatedID, m.updatedHash = userID, passwordHash
+	return m.updateErr
 }
 func (m *mockUserRepo) CheckEmailExist(ctx context.Context, email string) (bool, error) {
 	return false, nil
@@ -284,5 +288,43 @@ func TestLoginCompletesBeforeNotification(t *testing.T) {
 	}
 	if session.createdSessionUserID != user.ID {
 		t.Fatal("session not persisted")
+	}
+}
+
+func TestAuthUsecase_UpdatePassword(t *testing.T) {
+	user := makeTestUser("old-password")
+	dbErr := errors.New("database unavailable")
+	for _, tc := range []struct {
+		name        string
+		repo        mockUserRepo
+		oldPassword string
+		wantErr     error
+		wantWrite   bool
+	}{
+		{"success", mockUserRepo{user: user}, "old-password", nil, true},
+		{"wrong password", mockUserRepo{user: user}, "wrong-password", models.ErrInvalidCredentials, false},
+		{"missing user", mockUserRepo{}, "old-password", models.ErrUserNotFound, false},
+		{"lookup failed", mockUserRepo{err: dbErr}, "old-password", dbErr, false},
+		{"write failed", mockUserRepo{user: user, updateErr: dbErr}, "old-password", dbErr, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			uc := NewAuthUsecase(&tc.repo, nil, nil, nil, slog.Default())
+			err := uc.UpdatePassword(t.Context(), user.ID, tc.oldPassword, "new-password")
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("got %v, want %v", err, tc.wantErr)
+			}
+			if !tc.wantWrite {
+				if tc.repo.updatedID != uuid.Nil || tc.repo.updatedHash != "" {
+					t.Fatal("password write attempted after failed verification")
+				}
+				return
+			}
+			if tc.repo.updatedID != user.ID {
+				t.Fatalf("updated user %s, want %s", tc.repo.updatedID, user.ID)
+			}
+			if err := bcrypt.CompareHashAndPassword([]byte(tc.repo.updatedHash), []byte("new-password")); err != nil {
+				t.Fatalf("invalid new password hash: %v", err)
+			}
+		})
 	}
 }

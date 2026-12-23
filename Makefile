@@ -2,7 +2,7 @@ COVERAGE_FILE ?= coverage.out
 SWAG ?= $(shell go env GOPATH)/bin/swag
 PROTOC ?= protoc
 
-.PHONY: coverage generate generate_easyjson generate_swagger generate_proto
+.PHONY: coverage generate generate_easyjson generate_swagger generate_proto generate_local_certs
 
 coverage:
 	bash scripts/coverage.sh "$(COVERAGE_FILE)"
@@ -18,6 +18,10 @@ generate_proto:
 		proto/auth/v1/users.proto \
 		proto/media/v1/files.proto \
 		proto/messenger/v1/ws.proto
+
+generate_local_certs:
+	bash scripts/generate-local-grpc-certs.sh
+
 generate: generate_easyjson
 
 generate_easyjson:

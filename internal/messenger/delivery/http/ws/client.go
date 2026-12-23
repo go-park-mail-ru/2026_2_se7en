@@ -194,10 +194,11 @@ func (c *Client) readPump() {
 	}()
 
 	c.conn.SetReadLimit(readLimit)
-	c.conn.SetReadDeadline(time.Now().Add(pongTimeout))
+	if err := c.conn.SetReadDeadline(time.Now().Add(pongTimeout)); err != nil {
+		return
+	}
 	c.conn.SetPongHandler(func(string) error {
-		c.conn.SetReadDeadline(time.Now().Add(pongTimeout))
-		return nil
+		return c.conn.SetReadDeadline(time.Now().Add(pongTimeout))
 	})
 
 	for {
@@ -234,7 +235,9 @@ func (c *Client) writePump() {
 		case <-c.ctx.Done():
 			return
 		case event := <-c.send:
-			c.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
+			if err := c.conn.SetWriteDeadline(time.Now().Add(writeTimeout)); err != nil {
+				return
+			}
 			data, err := easyjson.Marshal(event)
 			if err != nil {
 				c.log.ErrorContext(c.ctx, "writePump failed", logger.Error(err))

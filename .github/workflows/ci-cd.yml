@@ -1,0 +1,100 @@
+name: Backend CI/CD
+on:
+  pull_request:
+    branches: [dev]
+  push:
+    branches: [dev, vladmazanov/s7n-175]
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: messenger
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: messenger
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U messenger -d messenger"
+          --health-interval 3s --health-timeout 5s --health-retries 15
+    env:
+      SE7EN_TEST_POSTGRES: postgres://messenger:ci-only@localhost:5432/messenger?sslmode=disable
+      SE7EN_CHANNEL_TEST_DSN: postgres://messenger:ci-only@localhost:5432/messenger?sslmode=disable
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version-file: go.mod
+      - run: go mod download
+      - run: shellcheck scripts/activate.sh scripts/deploy.sh scripts/build-release.sh deploy/vm/entrypoint
+      - run: go vet ./...
+      - run: |
+          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
+          golangci-lint run --timeout=5m ./...
+      - run: go test -count=1 ./...
+  build:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+    env:
+      REGISTRY_PREFIX: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version-file: go.mod
+      - run: bash scripts/build-release.sh
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for service in auth messenger media; do
+            docker push "$REGISTRY_PREFIX/$service:$GITHUB_SHA"
+          done
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: release
+          path: release.tar
+          if-no-files-found: error
+          retention-days: 3
+  deploy:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    environment: production
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: release
+      - name: Deploy current dev revision
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+          VM_KNOWN_HOSTS: ${{ secrets.VM_KNOWN_HOSTS }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/deploy.sh

@@ -3,3 +3,4 @@
 .git/
 coverage.out
 uploads/
+release.tar

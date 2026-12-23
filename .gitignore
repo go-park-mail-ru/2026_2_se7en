@@ -12,3 +12,5 @@ cookie.txt
 
 __pycache__/
 *.py[cod]
+
+/release.tar

@@ -20,7 +20,10 @@ type ChatDB struct {
 }
 
 type MessagePreviewDB struct {
+	UserID    uuid.UUID
+	IsRead    bool
 	ID        uuid.UUID
+	StickerID *uuid.UUID
 	Content   *string
 	Type      string
 	CreatedAt time.Time
@@ -30,12 +33,14 @@ type ChatListItemDB struct {
 	Chat        ChatDB
 	LastMessage *MessagePreviewDB
 	UnreadCount int
+	IsMuted     bool
 	ActivityAt  time.Time
 }
 
 type ChatDetailDB struct {
-	Chat ChatDB
-	Role string
+	Chat            ChatDB
+	Role            string
+	CommentsEnabled bool
 }
 
 type MessageDB struct {
@@ -54,4 +59,5 @@ type MessageDB struct {
 	IsDeleted        bool
 	DeletedForMe     bool
 	ViewsCount       int
+	CommentsCount    int
 }

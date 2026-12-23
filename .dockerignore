@@ -1,0 +1,6 @@
+.dev-certs/
+.env
+.git/
+coverage.out
+uploads/
+release.tar

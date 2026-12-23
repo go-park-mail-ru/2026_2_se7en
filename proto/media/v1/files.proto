@@ -7,7 +7,11 @@ option go_package = "github.com/go-park-mail-ru/2026_2_se7en/proto/media/v1;medi
 import "google/protobuf/timestamp.proto";
 
 service FileService {
+  rpc UploadAttachment(stream AttachmentChunk) returns (AttachmentMetadata);
+  rpc ReadAttachment(AttachmentReadRequest) returns (stream AttachmentChunk);
+  rpc RemoveAttachment(AttachmentReadRequest) returns (DeleteFileResponse);
   rpc UploadAvatar(UploadAvatarRequest) returns (UploadAvatarResponse);
+  rpc GetAvatarContent(GetAvatarContentRequest) returns (GetAvatarContentResponse);
   rpc GetFiles(BatchGetFilesRequest) returns (BatchGetFilesResponse);
   rpc DeleteFile(DeleteFileRequest) returns (DeleteFileResponse);
 }
@@ -20,6 +24,15 @@ message UploadAvatarRequest {
 
 message UploadAvatarResponse {
   FileMetadata file = 1;
+}
+
+message GetAvatarContentRequest {
+  string file_id = 1;
+}
+
+message GetAvatarContentResponse {
+  string content_type = 1;
+  bytes content = 2;
 }
 
 message BatchGetFilesRequest {
@@ -45,4 +58,27 @@ message FileMetadata {
   string content_type = 4;
   int64 size_bytes = 5;
   google.protobuf.Timestamp created_at = 6;
+}
+
+message AttachmentChunk {
+  string id = 1;
+  string name = 2;
+  bytes data = 3;
+}
+
+message AttachmentMetadata {
+  string kind = 1;
+  string mime_type = 2;
+  int64 size_bytes = 3;
+  int32 width = 4;
+  int32 height = 5;
+  int64 duration_ms = 6;
+  int64 preview_size = 7;
+}
+
+message AttachmentReadRequest {
+  string id = 1;
+  bool preview = 2;
+  int64 offset = 3;
+  int64 length = 4;
 }

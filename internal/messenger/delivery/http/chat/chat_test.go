@@ -45,6 +45,7 @@ type mockChatUsecase struct {
 	targetID         uuid.UUID
 	limit            int
 	chatType         string
+	commentsEnabled  bool
 }
 
 func (m *mockChatUsecase) RecordMessageViews(ctx context.Context, userID, chatID uuid.UUID, ids []uuid.UUID) ([]models.MessageViewsCount, error) {
@@ -678,6 +679,21 @@ func (m *mockChatUsecase) GetActiveMemberIDs(context.Context, uuid.UUID) ([]uuid
 	return m.activeMemberIDs, m.err
 }
 
+func (m *mockChatUsecase) GetNewMessageRecipients(_ context.Context, _, senderID uuid.UUID) (notify, activityOnly []uuid.UUID, err error) {
+	for _, id := range m.activeMemberIDs {
+		if id == senderID {
+			activityOnly = append(activityOnly, id)
+		} else {
+			notify = append(notify, id)
+		}
+	}
+	return notify, activityOnly, m.err
+}
+
+func (m *mockChatUsecase) SetChatMuted(context.Context, uuid.UUID, uuid.UUID, bool) error {
+	return m.err
+}
+
 func (m *mockChatUsecase) GetListUserChats(_ context.Context, _ uuid.UUID, limit int, chatType string, _ *time.Time, _ uuid.UUID, _ string) ([]*models.ChatListItem, error) {
 	m.called = true
 	m.limit = limit
@@ -690,6 +706,10 @@ func (m *mockChatUsecase) GetChatDetail(context.Context, uuid.UUID, uuid.UUID) (
 	return m.detail, m.err
 }
 
+func (m *mockChatUsecase) GetChatAvatarContent(context.Context, uuid.UUID, uuid.UUID) (*models.AvatarContent, error) {
+	return nil, m.err
+}
+
 func (m *mockChatUsecase) CreateDialog(context.Context, uuid.UUID, uuid.UUID) (*models.ChatDetail, models.DialogStatus, error) {
 	m.called = true
 	return m.detail, m.dialogStatus, m.err
@@ -700,8 +720,9 @@ func (m *mockChatUsecase) HideDialog(context.Context, uuid.UUID, uuid.UUID) erro
 	return m.err
 }
 
-func (m *mockChatUsecase) CreateChannel(_ context.Context, userID uuid.UUID, name string, _ *string, _ bool) (*models.ChatDetail, error) {
+func (m *mockChatUsecase) CreateChannel(_ context.Context, userID uuid.UUID, name string, _ *string, _ bool, commentsEnabled bool) (*models.ChatDetail, error) {
 	m.userID, m.messageContent, m.called = userID, name, true
+	m.commentsEnabled = commentsEnabled
 	return m.detail, m.err
 }
 
@@ -715,7 +736,7 @@ func (m *mockChatUsecase) CreateGroup(context.Context, uuid.UUID, string, *strin
 	return m.detail, m.err
 }
 
-func (m *mockChatUsecase) UpdateGroup(context.Context, uuid.UUID, uuid.UUID, *string, *string, bool, *bool) (*models.ChatDetail, error) {
+func (m *mockChatUsecase) UpdateGroup(context.Context, uuid.UUID, uuid.UUID, *string, *string, bool, *bool, *bool) (*models.ChatDetail, error) {
 	m.called = true
 	return m.detail, m.err
 }
@@ -747,6 +768,11 @@ func (m *mockChatUsecase) UpdateMemberRole(context.Context, uuid.UUID, uuid.UUID
 	return m.member, m.err
 }
 
+func (m *mockChatUsecase) ChangeGroupCreator(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, bool) error {
+	m.called = true
+	return m.err
+}
+
 func (m *mockChatUsecase) RemoveMember(_ context.Context, userID, chatID, targetID uuid.UUID) error {
 	m.called = true
 	m.userID = userID
@@ -759,11 +785,24 @@ func (m *mockChatUsecase) SearchMessages(context.Context, uuid.UUID, *uuid.UUID,
 	return m.messages, m.err
 }
 
+func (m *mockChatUsecase) GetInitialMessageWindow(ctx context.Context, userID, chatID uuid.UUID, limit int) (models.InitialMessageWindow, error) {
+	return models.InitialMessageWindow{Items: m.messages}, m.err
+}
+
 func (m *mockChatUsecase) GetForwardMessages(context.Context, uuid.UUID, uuid.UUID, int, *uuid.UUID) ([]models.Message, error) {
 	return m.messages, m.err
 }
 
+func (m *mockChatUsecase) GetNotificationPreview(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) (*models.NotificationPreview, error) {
+	return nil, m.err
+}
+
 func (m *mockChatUsecase) GetListMessages(context.Context, uuid.UUID, uuid.UUID, int, *uuid.UUID) ([]models.Message, error) {
+	m.called = true
+	return m.messages, m.err
+}
+
+func (m *mockChatUsecase) GetMessageComments(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, int, *uuid.UUID) ([]models.Message, error) {
 	m.called = true
 	return m.messages, m.err
 }
@@ -971,8 +1010,8 @@ func TestMessageToResponseIncludesAndRedactsReplyPreview(t *testing.T) {
 	}
 
 	response = MessageToResponse(models.Message{ReplyTo: &models.MessageReplyPreview{ID: replyID}})
-	if response.ReplyTo != nil {
-		t.Fatalf("reply preview without author data should be omitted: %+v", response.ReplyTo)
+	if response.ReplyTo == nil || response.ReplyTo.ID != replyID || response.ReplyTo.UserID != nil {
+		t.Fatalf("reply target should remain available without author data: %+v", response.ReplyTo)
 	}
 
 	response = MessageToResponse(models.Message{ReplyTo: &models.MessageReplyPreview{
@@ -1123,4 +1162,45 @@ func (m *mockChatUsecase) PreviewChannel(ctx context.Context, userID, chatID uui
 
 func (m *mockChatUsecase) SubscribeChannel(ctx context.Context, userID, chatID uuid.UUID) (*models.ChatDetail, error) {
 	return m.detail, m.err
+}
+
+func TestInitialMessageWindowOptIn(t *testing.T) {
+	id := uuid.New()
+	for _, tc := range []struct {
+		query   string
+		status  int
+		context bool
+	}{
+		{"from_unread=true&context=true", 200, true},
+		{"from_unread=true", 200, false},
+		{"from_unread=true&context=false", 200, false},
+		{"context=true", 400, false},
+		{"from_unread=true&context=bad", 400, false},
+		{"from_unread=true&context=true&before=" + id.String(), 400, false},
+		{"from_unread=true&context=true&after=" + id.String(), 400, false},
+		{"from_unread=true&context=true&q=search", 400, false},
+	} {
+		t.Run(tc.query, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/chats/"+id.String()+"/messages?"+tc.query, nil)
+			req.SetPathValue("id", id.String())
+			req = req.WithContext(middleware.NewAuthContext(req.Context(), uuid.New()))
+			rec := httptest.NewRecorder()
+			newTestChatDeliveryHttpImpl(&mockChatUsecase{}, &mockBroadcaster{}).HandleGetListMessages(rec, req)
+			if rec.Code != tc.status {
+				t.Fatalf("status %d, want %d", rec.Code, tc.status)
+			}
+			var fields map[string]json.RawMessage
+			if err := json.Unmarshal(rec.Body.Bytes(), &fields); err != nil {
+				t.Fatal(err)
+			}
+			for _, key := range []string{"context_included", "has_more_older", "has_more_newer"} {
+				if _, present := fields[key]; present != tc.context {
+					t.Fatalf("unexpected presence of %s: %t", key, present)
+				}
+			}
+			if tc.context && (string(fields["items"]) != "[]" || string(fields["context_included"]) != "true" || string(fields["has_more_newer"]) != "false" || string(fields["has_more_older"]) != "false") {
+				t.Fatalf("bad empty window %s", rec.Body)
+			}
+		})
+	}
 }

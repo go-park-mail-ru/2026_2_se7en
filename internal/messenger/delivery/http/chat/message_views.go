@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 )
 
+//easyjson:json
 type RecordMessageViewsRequest struct {
 	MessageIDs []uuid.UUID `json:"message_ids"`
 }
@@ -27,11 +28,13 @@ func (r *RecordMessageViewsRequest) IsValid() []httperrors.ErrorDetail {
 	return nil
 }
 
+//easyjson:json
 type MessageViewCountResponse struct {
 	MessageID  uuid.UUID `json:"message_id"`
 	ViewsCount int       `json:"views_count"`
 }
 
+//easyjson:json
 type RecordMessageViewsResponse struct {
 	Items []MessageViewCountResponse `json:"items"`
 }

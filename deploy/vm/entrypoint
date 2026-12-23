@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+case "$1" in backend|frontend) ;; *) exit 1 ;; esac
+case "${SSH_ORIGINAL_COMMAND:-}" in
+  "deploy-$1") exec /usr/bin/sudo -n /usr/bin/python3 -I /usr/local/lib/se7en-ci/receive.py "$1" ;;
+  "check-$1") echo "ready: $1" ;;
+  *) echo 'Only the assigned deployment command is allowed' >&2; exit 1 ;;
+esac

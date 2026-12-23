@@ -10,16 +10,18 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/go-park-mail-ru/2026_2_se7en/config"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/auth/router"
 	grpcmiddleware "github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/grpc/middleware"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/grpc/transport"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/csrf"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
+	smtpMail "github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/mail"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/postgres"
 	"github.com/joho/godotenv"
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
 )
 
 func main() {
@@ -45,6 +47,11 @@ func run() error {
 	}
 	slog.SetDefault(log)
 
+	grpcTransport, err := transport.Load(cfg.GRPCTLSDir)
+	if err != nil {
+		return fmt.Errorf("init gRPC transport: %w", err)
+	}
+
 	csrfTokens, err := csrf.NewHMACHashToken(cfg.CSRFSecret)
 	if err != nil {
 		return fmt.Errorf("init csrf tokens: %w", err)
@@ -61,7 +68,7 @@ func run() error {
 
 	mediaConnection, err := grpc.NewClient(
 		cfg.MediaGRPCTarget,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpcTransport.Client("media.internal"),
 		grpc.WithUnaryInterceptor(grpcmiddleware.RequestIDUnaryClientInterceptor),
 	)
 	if err != nil {
@@ -71,7 +78,7 @@ func run() error {
 
 	messengerConnection, err := grpc.NewClient(
 		cfg.MessengerGRPCTarget,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpcTransport.Client("messenger.internal"),
 		grpc.WithUnaryInterceptor(grpcmiddleware.RequestIDUnaryClientInterceptor),
 	)
 	if err != nil {
@@ -79,7 +86,23 @@ func run() error {
 	}
 	defer messengerConnection.Close()
 
-	handler, grpcServer := router.New(db, mediaConnection, messengerConnection, cfg.Origins, csrfTokens, log)
+	mailSender, err := smtpMail.FromEnv()
+	if err != nil {
+		return fmt.Errorf("load SMTP configuration: %w", err)
+	}
+	const deliveryResponseMargin = 5 * time.Second
+	if mailSender.Host != "" && cfg.WriteTimeout > 0 {
+		cfg.WriteTimeout = max(cfg.WriteTimeout, mailSender.Timeout+deliveryResponseMargin)
+	}
+	loginNotifications := smtpMail.NewLoginQueue(mailSender, mailSender.Timeout)
+	defer func() {
+		drainCtx, drainCancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
+		defer drainCancel()
+		if err := loginNotifications.Shutdown(drainCtx); err != nil {
+			log.Warn("login notifications did not finish before shutdown")
+		}
+	}()
+	handler, grpcServer := router.New(db, mediaConnection, messengerConnection, cfg.Origins, csrfTokens, log, mailSender, loginNotifications, grpcTransport.Server("messenger.internal"))
 	httpServer := &http.Server{
 		Addr:         cfg.Addr,
 		Handler:      handler,

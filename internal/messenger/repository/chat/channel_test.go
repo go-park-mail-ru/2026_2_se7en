@@ -31,7 +31,11 @@ func TestPrivateChannelPostgres(t *testing.T) {
 	if _, err := db.Exec(ctx, "create schema "+schema); err != nil {
 		t.Fatal(err)
 	}
-	defer db.Exec(ctx, "drop schema "+schema+" cascade")
+	defer func() {
+		if _, err := db.Exec(ctx, "drop schema "+schema+" cascade"); err != nil {
+			t.Error(err)
+		}
+	}()
 
 	config, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
@@ -43,12 +47,15 @@ func TestPrivateChannelPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	sql, err := os.ReadFile("../../../../migrations/messenger/001_init.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, string(sql)); err != nil {
-		t.Fatal(err)
+	for _, file := range []string{"001_init.sql", "008_message_views.sql"} {
+		sql, err := os.ReadFile("../../../../migrations/messenger/" + file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		up, _, _ := strings.Cut(string(sql), "---- create above / drop below ----")
+		if _, err := pool.Exec(ctx, up); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	migration, err := os.ReadFile("../../../../migrations/messenger/006_channel_read_position.sql")
@@ -67,7 +74,7 @@ func TestPrivateChannelPostgres(t *testing.T) {
 
 	repo := NewChatRepository(pool, slog.Default())
 	owner, admin, subscriber, lateSubscriber, outsider := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
-	publicChannel, err := repo.CreateChannel(ctx, owner, "Public announcements", nil, true)
+	publicChannel, err := repo.CreateChannel(ctx, owner, "Public announcements", nil, true, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,10 +106,10 @@ func TestPrivateChannelPostgres(t *testing.T) {
 		}
 	}
 	private := false
-	if _, err := repo.UpdateGroup(ctx, outsider, publicID, nil, nil, false, &private); !errors.Is(err, models.ErrChatPermissionDenied) {
+	if _, err := repo.UpdateGroup(ctx, outsider, publicID, nil, nil, false, &private, nil); !errors.Is(err, models.ErrChatPermissionDenied) {
 		t.Fatalf("member visibility update: %v", err)
 	}
-	if _, err := repo.UpdateGroup(ctx, owner, publicID, nil, nil, false, &private); err != nil {
+	if _, err := repo.UpdateGroup(ctx, owner, publicID, nil, nil, false, &private, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := repo.PreviewChannel(ctx, subscriber, publicID); !errors.Is(err, models.ErrChatNotFound) {
@@ -115,7 +122,7 @@ func TestPrivateChannelPostgres(t *testing.T) {
 	if err != nil || len(items) != 0 {
 		t.Fatalf("private channel search: %+v, %v", items, err)
 	}
-	channel, err := repo.CreateChannel(ctx, owner, "Объявления", nil, false)
+	channel, err := repo.CreateChannel(ctx, owner, "Объявления", nil, false, true)
 	if err != nil {
 		t.Fatal(err)
 	}

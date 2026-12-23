@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/postgres"
 	"log/slog"
 
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/grpc/grpcerrors"
@@ -18,9 +19,11 @@ import (
 type FileDeliveryGrpcImpl struct {
 	mediav1.UnimplementedFileServiceServer
 
-	log    *slog.Logger
-	avatar AvatarUsecase
-	files  FileUsecase
+	log          *slog.Logger
+	avatar       AvatarUsecase
+	files        FileUsecase
+	attachments  string
+	attachmentDB postgres.DBPool
 }
 
 func NewFileDeliveryGrpcImpl(avatar AvatarUsecase, files FileUsecase, baseLog *slog.Logger) *FileDeliveryGrpcImpl {
@@ -67,6 +70,34 @@ func (d *FileDeliveryGrpcImpl) UploadAvatar(ctx context.Context, request *mediav
 
 	return &mediav1.UploadAvatarResponse{
 		File: ModelToFileMetadata(file),
+	}, nil
+}
+
+func (d *FileDeliveryGrpcImpl) GetAvatarContent(ctx context.Context, request *mediav1.GetAvatarContentRequest) (*mediav1.GetAvatarContentResponse, error) {
+	if request == nil {
+		return nil, status.Error(codes.InvalidArgument, "request is required")
+	}
+
+	id, err := uuid.Parse(request.GetFileId())
+	if err != nil || id == uuid.Nil {
+		return nil, status.Error(codes.InvalidArgument, "file_id must be a UUID")
+	}
+
+	content, err := d.files.GetAvatarContent(ctx, id)
+	if err != nil {
+		if errors.Is(err, models.ErrFileNotFound) {
+			return nil, status.Error(codes.NotFound, "avatar not found")
+		}
+		if errors.Is(err, models.ErrInvalidFile) || errors.Is(err, models.ErrFileTooLarge) {
+			return nil, status.Error(codes.FailedPrecondition, "stored avatar is invalid")
+		}
+		d.log.ErrorContext(ctx, "GetAvatarContent failed", logger.Error(err))
+		return nil, grpcerrors.ToStatus(err, "could not get avatar content")
+	}
+
+	return &mediav1.GetAvatarContentResponse{
+		ContentType: content.Type,
+		Content:     content.Content,
 	}, nil
 }
 

@@ -12,10 +12,12 @@ import (
 	"github.com/google/uuid"
 )
 
+//easyjson:json
 type CreateChannelRequest struct {
-	IsPublic    bool    `json:"is_public"`
-	Name        string  `json:"name"`
-	Description *string `json:"description,omitempty"`
+	IsPublic        bool    `json:"is_public"`
+	CommentsEnabled *bool   `json:"comments_enabled,omitempty"`
+	Name            string  `json:"name"`
+	Description     *string `json:"description,omitempty"`
 }
 
 func (r *CreateChannelRequest) IsValid() []httperrors.ErrorDetail {
@@ -23,6 +25,7 @@ func (r *CreateChannelRequest) IsValid() []httperrors.ErrorDetail {
 	return fields.IsValid()
 }
 
+//easyjson:json
 type AdvanceChannelReadRequest struct {
 	MessageID uuid.UUID `json:"message_id" format:"uuid"`
 }
@@ -52,7 +55,11 @@ func (d *ChatDeliveryHttpImpl) HandleCreateChannel(w http.ResponseWriter, r *htt
 		return httperrors.NewUnauthorized("Authorization required")
 	}
 
-	detail, err := d.chatUsecase.CreateChannel(r.Context(), userID, req.Name, req.Description, req.IsPublic)
+	commentsEnabled := true
+	if req.CommentsEnabled != nil {
+		commentsEnabled = *req.CommentsEnabled
+	}
+	detail, err := d.chatUsecase.CreateChannel(r.Context(), userID, req.Name, req.Description, req.IsPublic, commentsEnabled)
 	if err != nil {
 		d.log.ErrorContext(r.Context(), "Create channel failed", logger.Error(err))
 		return mapChatError(err)

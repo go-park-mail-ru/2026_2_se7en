@@ -6,9 +6,59 @@ import (
 	"strings"
 
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/avatarurl"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/models"
 	"github.com/google/uuid"
 )
+
+const notificationPreviewLength = 140
+
+func notificationBody(m *models.NotificationMessage) string {
+	if m.Content != nil {
+		text := strings.Join(strings.Fields(*m.Content), " ")
+		chars := []rune(text)
+		if len(chars) > notificationPreviewLength {
+			return string(chars[:notificationPreviewLength-1]) + "…"
+		}
+		if text != "" {
+			return text
+		}
+	}
+	switch m.Type {
+	case "attachment":
+		return "Вложение"
+	case "sticker":
+		return "Стикер"
+	default:
+		return "Новое сообщение"
+	}
+}
+
+func (uc *ChatUsecaseImpl) GetNotificationPreview(ctx context.Context, userID, chatID, messageID uuid.UUID) (*models.NotificationPreview, error) {
+	m, err := uc.repo.GetNotificationMessage(ctx, userID, chatID, messageID)
+	if err != nil {
+		return nil, err
+	}
+	preview := &models.NotificationPreview{Body: notificationBody(m)}
+	if m.ChannelName != nil {
+		preview.Title = *m.ChannelName
+		if m.ChannelIconID != nil {
+			url := avatarurl.ForChat(chatID, m.ChannelIconID)
+			preview.AvatarURL = &url
+		}
+		return preview, nil
+	}
+	profiles, err := uc.userClient.GetProfiles(ctx, []uuid.UUID{m.AuthorID})
+	if err != nil {
+		return nil, err
+	}
+	p := profiles[m.AuthorID]
+	preview.Title = dialogName(p)
+	if p != nil {
+		preview.AvatarURL = p.AvatarURL
+	}
+	return preview, nil
+}
 
 func (uc *ChatUsecaseImpl) GetListMessages(ctx context.Context, userID, chatID uuid.UUID, limit int, before *uuid.UUID) ([]models.Message, error) {
 	if err := uc.checkMessagePage(ctx, userID, chatID, before); err != nil {
@@ -16,6 +66,38 @@ func (uc *ChatUsecaseImpl) GetListMessages(ctx context.Context, userID, chatID u
 	}
 	messages, err := uc.repo.GetListMessages(ctx, userID, chatID, limit, before)
 	return uc.prepareMessagePage(ctx, messages, err)
+}
+
+func (uc *ChatUsecaseImpl) GetMessageComments(ctx context.Context, userID, chatID, postID uuid.UUID, limit int, before *uuid.UUID) ([]models.Message, error) {
+	detail, err := uc.repo.GetChat(ctx, userID, chatID)
+	if err != nil {
+		return nil, err
+	}
+	if detail.Chat == nil || detail.Chat.Type != string(models.ChatTypeChannel) {
+		return nil, models.ErrInvalidChatOperation
+	}
+	if before != nil {
+		exists, existsErr := uc.repo.MessageExists(ctx, chatID, *before)
+		if existsErr != nil {
+			return nil, existsErr
+		}
+		if !exists {
+			return nil, models.ErrMessageNotFound
+		}
+	}
+	messages, err := uc.repo.GetMessageComments(ctx, userID, chatID, postID, limit, before)
+	return uc.prepareMessagePage(ctx, messages, err)
+}
+
+func (uc *ChatUsecaseImpl) GetInitialMessageWindow(ctx context.Context, userID, chatID uuid.UUID, limit int) (models.InitialMessageWindow, error) {
+	window, err := uc.repo.GetInitialMessageWindow(ctx, userID, chatID, limit)
+	if err != nil {
+		return models.InitialMessageWindow{}, err
+	}
+	if err = uc.enrichReplyPreviews(ctx, window.Items); err != nil {
+		return models.InitialMessageWindow{}, err
+	}
+	return window, nil
 }
 
 func (uc *ChatUsecaseImpl) GetForwardMessages(ctx context.Context, userID, chatID uuid.UUID, limit int, after *uuid.UUID) ([]models.Message, error) {

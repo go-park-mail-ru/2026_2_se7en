@@ -52,18 +52,17 @@ func (r *ChatRepositoryImpl) IsMember(ctx context.Context, userID, chatID uuid.U
 	}, nil
 }
 
-func (r *ChatRepositoryImpl) GetActiveMemberIDs(ctx context.Context, chatID uuid.UUID) ([]uuid.UUID, error) {
-	const query = `
-		select member.user_id
-		from user_in_chat member
-		join chat c
-			on c.id = member.chat_id
-			and c.deleted_at is null
-		where member.chat_id = $1
-			and member.deleted_at is null
-	`
+const sqlActiveChatMembers = `
+	from user_in_chat member
+	join chat c
+		on c.id = member.chat_id
+		and c.deleted_at is null
+	where member.chat_id = $1
+		and member.deleted_at is null
+`
 
-	rows, err := r.pool.Query(ctx, query, chatID)
+func (r *ChatRepositoryImpl) GetActiveMemberIDs(ctx context.Context, chatID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := r.pool.Query(ctx, `select member.user_id`+sqlActiveChatMembers, chatID)
 	if err != nil {
 		r.log.ErrorContext(ctx, "GetActiveMemberIDs failed", logger.Error(err))
 		return nil, apperrors.WrapDatabase(err)
@@ -83,6 +82,34 @@ func (r *ChatRepositoryImpl) GetActiveMemberIDs(ctx context.Context, chatID uuid
 		return nil, apperrors.WrapDatabase(err)
 	}
 	return ids, nil
+}
+
+func (r *ChatRepositoryImpl) GetChatNotificationRecipients(ctx context.Context, chatID uuid.UUID) ([]models.ChatNotificationRecipient, error) {
+	rows, err := r.pool.Query(ctx, `select member.user_id, member.is_muted`+sqlActiveChatMembers, chatID)
+	if err != nil {
+		return nil, apperrors.WrapDatabase(err)
+	}
+	recipients, err := pgx.CollectRows(rows, pgx.RowToStructByPos[models.ChatNotificationRecipient])
+	return recipients, apperrors.WrapDatabase(err)
+}
+
+func (r *ChatRepositoryImpl) SetChatMuted(ctx context.Context, userID, chatID uuid.UUID, muted bool) error {
+	const query = `
+		update user_in_chat member
+		set is_muted = $3
+		from chat c
+		where member.chat_id = c.id
+			and c.id = $2 and c.deleted_at is null
+			and member.user_id = $1 and member.deleted_at is null
+	`
+	result, err := r.pool.Exec(ctx, query, userID, chatID, muted)
+	if err != nil {
+		return apperrors.WrapDatabase(err)
+	}
+	if result.RowsAffected() == 0 {
+		return models.ErrChatNotFound
+	}
+	return nil
 }
 
 const sqlPeerIDSubquery = `
@@ -119,7 +146,7 @@ func (r *ChatRepositoryImpl) GetDialogPeerIDs(ctx context.Context, userID uuid.U
 	return pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
 }
 
-const sqlListUserChats = `
+var sqlListUserChats = `
 	with visible_chats as (
 		select
 			c.id,
@@ -133,6 +160,9 @@ const sqlListUserChats = `
 			c.updated_at,
 			c.deleted_at,
 			last_message.id as message_id,
+ last_message.user_id as message_user_id,
+ last_message.is_read as message_is_read,
+			last_message.sticker_id as message_sticker_id,
 			last_message.content as message_content,
 			last_message.type as message_type,
 			last_message.created_at as message_created_at,
@@ -142,16 +172,18 @@ const sqlListUserChats = `
 				where member.id is not null
 					and unread.chat_id = c.id
 					and unread.deleted_at is null
+					and not exists (
+						select 1 from message_hidden_for_user hidden
+						where hidden.user_id = $1 and hidden.message_id = unread.id
+					)
 					and case when c.type = 'channel' then
 						(member.channel_read_at is null or
 							(unread.created_at, unread.id) > (member.channel_read_at, member.channel_read_id))
-						and not exists (
-							select 1 from message_hidden_for_user hidden
-							where hidden.user_id = $1 and hidden.message_id = unread.id
-						)
+						and unread.reply_to_message_id is null
 					else not unread.is_read end
 					and unread.user_id <> $1
 			) as unread_count,
+			coalesce(member.is_muted, false) as is_muted,
 			greatest(
 				c.updated_at,
 				coalesce(
@@ -168,6 +200,9 @@ const sqlListUserChats = `
 		left join lateral (
 			select
 				m.id,
+ m.user_id,
+ case when c.type = 'channel' then coalesce((m.created_at, m.id) <= (member.channel_read_at, member.channel_read_id), false) else m.is_read end as is_read,
+				m.sticker_id,
 				m.content,
 				m.type,
 				m.created_at
@@ -175,6 +210,11 @@ const sqlListUserChats = `
 			where member.id is not null
 				and m.chat_id = c.id
 				and m.deleted_at is null
+				and (c.type <> 'channel' or m.reply_to_message_id is null)
+				and not exists (
+					select 1 from message_hidden_for_user hidden
+					where hidden.user_id = $1 and hidden.message_id = m.id
+				)
 			order by m.created_at desc, m.id desc
 			limit 1
 		) last_message on true
@@ -199,10 +239,14 @@ const sqlListUserChats = `
 		updated_at,
 		deleted_at,
 		message_id,
+ message_user_id,
+ message_is_read,
+		message_sticker_id,
 		message_content,
 		message_type,
 		message_created_at,
 		unread_count,
+		is_muted,
 		activity_at
 	from visible_chats
 	where (
@@ -226,7 +270,7 @@ const sqlChatDetail = `
 		c.created_at,
 		c.updated_at,
 		c.deleted_at,
-		coalesce(role.type, 'guest'), c.is_public
+		coalesce(role.type, 'guest'), c.is_public, c.comments_enabled, coalesce(member.is_muted, false)
 	from chat c
 	left join user_in_chat member
 		on member.chat_id = c.id
@@ -261,7 +305,9 @@ func (r *ChatRepositoryImpl) GetListUserChats(
 	items := make([]*models.ChatListItem, 0)
 	for rows.Next() {
 		var dbItem ChatListItemDB
-		var messageID *uuid.UUID
+		var messageID, messageUserID *uuid.UUID
+		var messageIsRead *bool
+		var messageStickerID *uuid.UUID
 		var messageContent *string
 		var messageType *string
 		var messageCreatedAt *time.Time
@@ -278,10 +324,14 @@ func (r *ChatRepositoryImpl) GetListUserChats(
 			&dbItem.Chat.UpdatedAt,
 			&dbItem.Chat.DeletedAt,
 			&messageID,
+			&messageUserID,
+			&messageIsRead,
+			&messageStickerID,
 			&messageContent,
 			&messageType,
 			&messageCreatedAt,
 			&dbItem.UnreadCount,
+			&dbItem.IsMuted,
 			&dbItem.ActivityAt,
 		)
 		if err != nil {
@@ -289,9 +339,12 @@ func (r *ChatRepositoryImpl) GetListUserChats(
 			return nil, apperrors.WrapDatabase(err)
 		}
 
-		if messageID != nil && messageType != nil && messageCreatedAt != nil {
+		if messageID != nil && messageUserID != nil && messageIsRead != nil && messageType != nil && messageCreatedAt != nil {
 			dbItem.LastMessage = &MessagePreviewDB{
 				ID:        *messageID,
+				UserID:    *messageUserID,
+				IsRead:    *messageIsRead,
+				StickerID: messageStickerID,
 				Content:   messageContent,
 				Type:      *messageType,
 				CreatedAt: *messageCreatedAt,
@@ -310,7 +363,7 @@ func (r *ChatRepositoryImpl) GetListUserChats(
 }
 
 func scanDetail(row pgx.Row) (*models.ChatDetail, error) {
-	var public bool
+	var public, muted bool
 	var db ChatDetailDB
 	chat := &db.Chat
 
@@ -325,7 +378,7 @@ func scanDetail(row pgx.Row) (*models.ChatDetail, error) {
 		&chat.CreatedAt,
 		&chat.UpdatedAt,
 		&chat.DeletedAt,
-		&db.Role, &public,
+		&db.Role, &public, &db.CommentsEnabled, &muted,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, models.ErrChatNotFound
@@ -336,6 +389,7 @@ func scanDetail(row pgx.Row) (*models.ChatDetail, error) {
 
 	detail := ChatDetailDBToModel(&db)
 	detail.IsPublic = public
+	detail.IsMuted = muted
 	return detail, nil
 }
 

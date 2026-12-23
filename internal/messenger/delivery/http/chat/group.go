@@ -46,15 +46,17 @@ func (d *ChatDeliveryHttpImpl) HandleCreateGroup(w http.ResponseWriter, r *http.
 		return mapChatError(err)
 	}
 
-	event := models.Event{
+	d.broadcaster.BroadcastToUser(userID, models.Event{
 		Type:    models.EventChatCreated,
 		Payload: map[string]any{"chat_id": result.Chat.ID},
-	}
-
-	d.broadcaster.BroadcastToUser(userID, event)
-	for _, memberID := range req.Members {
-		d.broadcaster.BroadcastToUser(memberID, event)
-	}
+	})
+	d.broadcaster.BroadcastToUsers(req.Members, models.Event{
+		Type: models.EventChatCreated,
+		Payload: map[string]any{
+			"chat_id":    result.Chat.ID,
+			"invited_to": models.ChatTypeGroup,
+		},
+	})
 
 	httpjson.WriteJSON(w, http.StatusCreated, ChatDetailToResponse(result))
 	return nil
@@ -92,7 +94,7 @@ func (d *ChatDeliveryHttpImpl) HandleUpdateGroup(w http.ResponseWriter, r *http.
 		return httperrors.NewBadRequest("Invalid id", []httperrors.ErrorDetail{{Field: "id", Reason: "id must be a valid UUID"}})
 	}
 
-	result, usecaseErr := d.chatUsecase.UpdateGroup(r.Context(), userID, chatID, req.Name, req.Description, req.SetDescription, req.IsPublic)
+	result, usecaseErr := d.chatUsecase.UpdateGroup(r.Context(), userID, chatID, req.Name, req.Description, req.SetDescription, req.IsPublic, req.CommentsEnabled)
 	if usecaseErr != nil {
 		return mapChatError(usecaseErr)
 	}
@@ -149,6 +151,53 @@ func (d *ChatDeliveryHttpImpl) HandleUploadGroupAvatar(w http.ResponseWriter, r 
 	d.broadcaster.BroadcastToChat(chatID, models.Event{Type: models.EventChatUpdated, Payload: map[string]any{"chat_id": chatID}})
 	d.broadcastChatActivity(r.Context(), chatID)
 	httpjson.WriteJSON(w, http.StatusOK, ChatDetailToResponse(detail))
+}
+
+// HandleGetChatAvatar godoc
+// @Summary Аватар чата
+// @Description Возвращает аватар чата пользователю, которому доступен этот чат
+// @Tags chats
+// @Produce image/jpeg
+// @Produce image/png
+// @Produce image/webp
+// @Security SessionCookie
+// @Param id path string true "ID чата (UUID)" format(uuid)
+// @Success 200 {file} binary
+// @Failure 400 {object} httperrors.ErrorResponse
+// @Failure 401 {object} httperrors.ErrorResponse
+// @Failure 403 {object} httperrors.ErrorResponse
+// @Failure 404 {object} httperrors.ErrorResponse
+// @Failure 500 {object} httperrors.ErrorResponse
+// @Router /chats/{id}/avatar [get]
+func (d *ChatDeliveryHttpImpl) HandleGetChatAvatar(w http.ResponseWriter, r *http.Request) {
+	userID, ok := middleware.UserIDFromContext(r.Context())
+	if !ok {
+		httperrors.WriteError(w, httperrors.NewUnauthorized("Authorization required"))
+		return
+	}
+	chatID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil || chatID == uuid.Nil {
+		httperrors.WriteError(w, httperrors.NewBadRequest("Invalid id", nil))
+		return
+	}
+
+	content, err := d.chatUsecase.GetChatAvatarContent(r.Context(), userID, chatID)
+	if err != nil {
+		httperrors.WriteError(w, mapChatError(err))
+		return
+	}
+	if content == nil || len(content.Content) == 0 {
+		httperrors.WriteError(w, httperrors.NewNotFound("Avatar not found"))
+		return
+	}
+
+	w.Header().Set("Content-Type", content.Type)
+	w.Header().Set("Cache-Control", "private, max-age=3600, immutable")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(http.StatusOK)
+	if _, err := w.Write(content.Content); err != nil {
+		d.log.WarnContext(r.Context(), "HandleGetChatAvatar write failed", logger.Error(err))
+	}
 }
 
 // HandleGetListMembers godoc
@@ -249,7 +298,14 @@ func (d *ChatDeliveryHttpImpl) HandleAddMember(w http.ResponseWriter, r *http.Re
 	}
 
 	d.broadcaster.BroadcastToChat(chatID, event)
-	d.broadcaster.BroadcastToUser(req.UserID, event)
+	d.broadcaster.BroadcastToUser(req.UserID, models.Event{
+		Type: models.EventMemberAdded,
+		Payload: map[string]any{
+			"chat_id":    chatID,
+			"member":     memberResponse,
+			"invited_to": result.ChatType,
+		},
+	})
 	d.broadcastChatActivity(r.Context(), chatID)
 
 	httpjson.WriteJSON(w, http.StatusCreated, memberResponse)
@@ -298,17 +354,67 @@ func (d *ChatDeliveryHttpImpl) HandleUpdateMemberRole(w http.ResponseWriter, r *
 
 	memberResponse := ChatMemberToResponse(*result)
 	memberResponse.IsOnline = d.broadcaster.IsOnline(result.UserID)
-	d.broadcaster.BroadcastToChat(chatID, models.Event{
-		Type: models.EventMemberUpdated,
-		Payload: map[string]any{
-			"chat_id": chatID,
-			"user_id": targetID,
-			"role":    result.Role,
-		},
-	})
+	d.broadcaster.BroadcastToChat(chatID, memberUpdatedEvent(chatID, targetID, result.Role))
 	d.broadcastChatActivity(r.Context(), chatID)
 	httpjson.WriteJSON(w, http.StatusOK, memberResponse)
 	return nil
+}
+
+// HandleChangeGroupCreator godoc
+// @Summary      Передать роль создателя группы
+// @Description  Прежний создатель остаётся участником или выходит из группы при leave=true
+// @Tags         chats
+// @Accept       json
+// @Security     SessionCookie
+// @Param        id path string true "ID группы (UUID)" format(uuid)
+// @Param        request body ChangeGroupCreatorRequest true "Новый создатель и признак выхода"
+// @Success      204 "Роль создателя передана"
+// @Failure      400 {object} httperrors.ErrorResponse
+// @Failure      401 {object} httperrors.ErrorResponse
+// @Failure      403 {object} httperrors.ErrorResponse
+// @Failure      404 {object} httperrors.ErrorResponse
+// @Failure      500 {object} httperrors.ErrorResponse
+// @Router       /chats/{id}/transfer-creator [post]
+func (d *ChatDeliveryHttpImpl) HandleChangeGroupCreator(w http.ResponseWriter, r *http.Request, req *ChangeGroupCreatorRequest) *httperrors.HTTPError {
+	userID, ok := middleware.UserIDFromContext(r.Context())
+	if !ok {
+		return httperrors.NewUnauthorized("Authorization required")
+	}
+
+	chatID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil || chatID == uuid.Nil {
+		return httperrors.NewBadRequest("Invalid id", nil)
+	}
+	if req.UserID == uuid.Nil {
+		return httperrors.NewBadRequest("Invalid user_id", nil)
+	}
+
+	if err := d.chatUsecase.ChangeGroupCreator(r.Context(), userID, chatID, req.UserID, req.Leave); err != nil {
+		return mapChatError(err)
+	}
+
+	creatorEvent := memberUpdatedEvent(chatID, req.UserID, "creator")
+	if req.Leave {
+		d.broadcastMemberRemoved(chatID, userID)
+		d.broadcastChatActivity(r.Context(), chatID, creatorEvent)
+		d.broadcaster.BroadcastToUser(userID, models.Event{Type: models.EventChatActivity, Payload: ChatActivityPayload{ChatID: chatID}})
+	} else {
+		d.broadcastChatActivity(r.Context(), chatID, memberUpdatedEvent(chatID, userID, "member"), creatorEvent)
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+func memberUpdatedEvent(chatID, userID uuid.UUID, role string) models.Event {
+	return models.Event{
+		Type: models.EventMemberUpdated,
+		Payload: map[string]any{
+			"chat_id": chatID,
+			"user_id": userID,
+			"role":    role,
+		},
+	}
 }
 
 // HandleRemoveMember godoc

@@ -17,6 +17,7 @@ create table if not exists chat (
     description text,
     type text not null,
     is_public boolean not null default false,
+    comments_enabled boolean not null default true,
     members_count integer not null default 0,
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
@@ -31,6 +32,7 @@ create table if not exists user_in_chat (
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
     deleted_at timestamptz,
+    is_muted boolean not null default false,
     channel_read_at timestamptz,
     channel_read_id uuid constraint chk_channel_read_position
         check ((channel_read_at is null) = (channel_read_id is null))
@@ -226,3 +228,30 @@ create table if not exists message_hidden_for_user (
 
 create index if not exists idx_message_hidden_for_user_user_id
     on message_hidden_for_user (user_id, message_id);
+
+alter table message drop constraint chk_message_type, drop constraint chk_message_content_by_type;
+alter table message add constraint chk_message_type check (type in ('text', 'sticker', 'attachment')),
+    add constraint chk_message_content_by_type check (
+        (type = 'text' and content is not null and char_length(content) <= 4096 and sticker_id is null)
+        or (type = 'sticker' and sticker_id is not null and content is null)
+        or (type = 'attachment' and (content is null or char_length(content) <= 4096) and sticker_id is null)
+    );
+
+alter table message add column client_message_id uuid, add column attachment_request jsonb;
+create unique index idx_message_client_id on message(chat_id, user_id, client_message_id)
+    where client_message_id is not null;
+
+alter table attachment add column position integer, add column metadata jsonb;
+create unique index idx_attachment_position on attachment(message_id, position) where position is not null;
+create unique index idx_attachment_private_file on attachment(file_id) where metadata is not null;
+
+create table attachment_upload (
+    id uuid primary key,
+    chat_id uuid not null,
+    user_id uuid not null,
+    metadata jsonb,
+    expires_at timestamptz not null default now() + interval '24 hours'
+);
+create index idx_attachment_upload_expiration on attachment_upload(expires_at);
+create index idx_attachment_upload_user on attachment_upload(user_id);
+create index idx_attachment_deleted on attachment(deleted_at) where deleted_at is not null and metadata is not null;

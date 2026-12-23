@@ -27,11 +27,13 @@ const (
 	ActionMessageMarkRead = "message.mark_read"
 )
 
+//easyjson:json
 type Event struct {
 	Type    string `json:"type"`
 	Payload any    `json:"payload,omitempty"`
 }
 
+//easyjson:json
 type Action struct {
 	Type      string    `json:"type"`
 	ChatID    uuid.UUID `json:"chat_id,omitempty"`

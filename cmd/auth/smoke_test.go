@@ -16,7 +16,7 @@ import (
 
 func TestHealthRoute(t *testing.T) {
 	testDB := &postgres.DB{}
-	handler, _ := router.New(testDB, nil, nil, nil, nil, slog.Default())
+	handler, _ := router.New(testDB, nil, nil, nil, nil, slog.Default(), nil, nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/health", nil))
 	if rec.Code != http.StatusOK {

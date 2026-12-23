@@ -2,6 +2,7 @@ package register
 
 import "github.com/google/uuid"
 
+//easyjson:json
 type RegisterRequest struct {
 	Email       string  `json:"email" format:"email" binding:"required"`
 	Password    string  `json:"password" binding:"required"`
@@ -11,6 +12,7 @@ type RegisterRequest struct {
 	LastName    *string `json:"last_name,omitempty"`
 }
 
+//easyjson:json
 type RegisterResponse struct {
 	ID          uuid.UUID       `json:"id" format:"uuid"`
 	Email       string          `json:"email" format:"email"`
@@ -18,6 +20,7 @@ type RegisterResponse struct {
 	Profile     ProfileResponse `json:"profile"`
 }
 
+//easyjson:json
 type ProfileResponse struct {
 	ID        uuid.UUID  `json:"id" format:"uuid"`
 	Nickname  string     `json:"nickname"`
@@ -25,4 +28,15 @@ type ProfileResponse struct {
 	LastName  *string    `json:"last_name,omitempty"`
 	Bio       *string    `json:"bio,omitempty"`
 	IconID    *uuid.UUID `json:"icon_id,omitempty" format:"uuid"`
+}
+
+//easyjson:json
+type ChallengeRequest struct {
+	RegistrationID uuid.UUID `json:"registration_id"`
+}
+
+//easyjson:json
+type VerifyRequest struct {
+	RegistrationID uuid.UUID `json:"registration_id"`
+	Code           string    `json:"code"`
 }

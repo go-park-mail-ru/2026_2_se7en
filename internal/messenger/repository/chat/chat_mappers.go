@@ -31,11 +31,15 @@ func ChatListItemDBToModel(db *ChatListItemDB) *models.ChatListItem {
 		Chat:        ChatDBToModel(&db.Chat),
 		PeerID:      db.Chat.PeerID,
 		UnreadCount: db.UnreadCount,
+		IsMuted:     db.IsMuted,
 		ActivityAt:  db.ActivityAt,
 	}
 	if db.LastMessage != nil {
 		item.LastMessage = &models.MessagePreview{
 			ID:        db.LastMessage.ID,
+			UserID:    db.LastMessage.UserID,
+			IsRead:    db.LastMessage.IsRead,
+			StickerID: db.LastMessage.StickerID,
 			Content:   db.LastMessage.Content,
 			Type:      db.LastMessage.Type,
 			CreatedAt: db.LastMessage.CreatedAt,
@@ -50,9 +54,10 @@ func ChatDetailDBToModel(db *ChatDetailDB) *models.ChatDetail {
 	}
 
 	return &models.ChatDetail{
-		Chat:   ChatDBToModel(&db.Chat),
-		PeerID: db.Chat.PeerID,
-		Role:   db.Role,
+		Chat:            ChatDBToModel(&db.Chat),
+		PeerID:          db.Chat.PeerID,
+		Role:            db.Role,
+		CommentsEnabled: db.CommentsEnabled,
 	}
 }
 
@@ -63,19 +68,20 @@ func MessageDBToModel(db *MessageDB) models.Message {
 	}
 
 	return models.Message{
-		ID:           db.ID,
-		UserID:       db.UserID,
-		ChatID:       db.ChatID,
-		ReplyTo:      replyTo,
-		StickerID:    db.StickerID,
-		Content:      db.Content,
-		IsEdited:     db.IsEdited,
-		IsRead:       db.IsRead,
-		Type:         db.Type,
-		CreatedAt:    db.CreatedAt,
-		UpdatedAt:    db.UpdatedAt,
-		IsDeleted:    db.IsDeleted,
-		DeletedForMe: db.DeletedForMe,
-		ViewsCount:   db.ViewsCount,
+		ID:            db.ID,
+		UserID:        db.UserID,
+		ChatID:        db.ChatID,
+		ReplyTo:       replyTo,
+		StickerID:     db.StickerID,
+		Content:       db.Content,
+		IsEdited:      db.IsEdited,
+		IsRead:        db.IsRead,
+		Type:          db.Type,
+		CreatedAt:     db.CreatedAt,
+		UpdatedAt:     db.UpdatedAt,
+		IsDeleted:     db.IsDeleted,
+		DeletedForMe:  db.DeletedForMe,
+		ViewsCount:    db.ViewsCount,
+		CommentsCount: db.CommentsCount,
 	}
 }

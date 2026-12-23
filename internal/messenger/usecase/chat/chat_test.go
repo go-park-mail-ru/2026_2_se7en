@@ -15,6 +15,7 @@ import (
 )
 
 type mockChatRepo struct {
+	notification       *models.NotificationMessage
 	recordViews        func(context.Context, uuid.UUID, uuid.UUID, []uuid.UUID) ([]models.MessageViewsCount, error)
 	items              []*models.ChatListItem
 	activeIDs          []uuid.UUID
@@ -62,6 +63,14 @@ func (m *mockChatRepo) GetActiveMemberIDs(context.Context, uuid.UUID) ([]uuid.UU
 	return m.activeIDs, m.err
 }
 
+func (m *mockChatRepo) GetChatNotificationRecipients(context.Context, uuid.UUID) ([]models.ChatNotificationRecipient, error) {
+	return nil, m.err
+}
+
+func (m *mockChatRepo) SetChatMuted(context.Context, uuid.UUID, uuid.UUID, bool) error {
+	return m.err
+}
+
 func (m *mockChatRepo) GetDialogPeerIDs(context.Context, uuid.UUID) ([]uuid.UUID, error) {
 	return nil, m.err
 }
@@ -93,7 +102,7 @@ func (m *mockChatRepo) HideDialog(ctx context.Context, userID, chatID uuid.UUID)
 	return m.err
 }
 
-func (m *mockChatRepo) CreateChannel(context.Context, uuid.UUID, string, *string, bool) (*models.ChatDetail, error) {
+func (m *mockChatRepo) CreateChannel(context.Context, uuid.UUID, string, *string, bool, bool) (*models.ChatDetail, error) {
 	return nil, nil
 }
 
@@ -106,7 +115,7 @@ func (m *mockChatRepo) CreateGroup(ctx context.Context, userID uuid.UUID, name s
 	return m.detail, m.err
 }
 
-func (m *mockChatRepo) UpdateGroup(ctx context.Context, userID, chatID uuid.UUID, name, description *string, setDescription bool, public *bool) (*models.ChatDetail, error) {
+func (m *mockChatRepo) UpdateGroup(ctx context.Context, userID, chatID uuid.UUID, name, description *string, setDescription bool, public, commentsEnabled *bool) (*models.ChatDetail, error) {
 	m.called = true
 	return m.detail, m.err
 }
@@ -138,6 +147,11 @@ func (m *mockChatRepo) UpdateMemberRole(ctx context.Context, userID, chatID, tar
 	return m.member, m.err
 }
 
+func (m *mockChatRepo) ChangeGroupCreator(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, bool) error {
+	m.called = true
+	return m.err
+}
+
 func (m *mockChatRepo) RemoveMember(ctx context.Context, userID, chatID, targetID uuid.UUID) error {
 	m.called = true
 	return m.err
@@ -152,13 +166,26 @@ func (m *mockChatRepo) SearchMessages(context.Context, uuid.UUID, *uuid.UUID, *u
 	return m.messages, m.err
 }
 
+func (m *mockChatRepo) GetInitialMessageWindow(ctx context.Context, userID, chatID uuid.UUID, limit int) (models.InitialMessageWindow, error) {
+	return models.InitialMessageWindow{}, nil
+}
+
 func (m *mockChatRepo) GetForwardMessages(context.Context, uuid.UUID, uuid.UUID, int, *uuid.UUID) ([]models.Message, error) {
 	return m.messages, m.err
+}
+
+func (m *mockChatRepo) GetNotificationMessage(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) (*models.NotificationMessage, error) {
+	return m.notification, m.err
 }
 
 func (m *mockChatRepo) GetListMessages(ctx context.Context, userID, chatID uuid.UUID, limit int, before *uuid.UUID) ([]models.Message, error) {
 	m.called = true
 	m.listCalled = true
+	return m.messages, m.err
+}
+
+func (m *mockChatRepo) GetMessageComments(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, int, *uuid.UUID) ([]models.Message, error) {
+	m.called = true
 	return m.messages, m.err
 }
 
@@ -231,6 +258,10 @@ func (c testFileClient) UploadAvatar(_ context.Context, upload *models.FileUploa
 		return nil, errors.New("invalid upload")
 	}
 	return &models.File{ID: uuid.New(), URL: "/uploads/avatars/avatar.png", Filename: "avatar.png", Type: upload.ContentType}, nil
+}
+
+func (testFileClient) GetAvatarContent(context.Context, uuid.UUID) (*models.AvatarContent, error) {
+	return nil, nil
 }
 
 func (testFileClient) GetFiles(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]*models.File, error) {
@@ -370,7 +401,7 @@ func TestChatUsecase_ValidGroupAndMessagesReachRepository(t *testing.T) {
 		t.Fatalf("valid group was not forwarded: err=%v, called=%v", err, repo.called)
 	}
 	repo.called = false
-	if _, err := uc.UpdateGroup(context.Background(), userID, chatID, nil, nil, true, nil); err != nil || !repo.called {
+	if _, err := uc.UpdateGroup(context.Background(), userID, chatID, nil, nil, true, nil, nil); err != nil || !repo.called {
 		t.Fatalf("clearing description was not forwarded: err=%v, called=%v", err, repo.called)
 	}
 	repo.called = false
@@ -676,4 +707,39 @@ func (m *mockChatRepo) PreviewChannel(ctx context.Context, userID, chatID uuid.U
 
 func (m *mockChatRepo) SubscribeChannel(ctx context.Context, userID, chatID uuid.UUID) (*models.ChatDetail, error) {
 	return nil, nil
+}
+
+func TestNotificationPreview(t *testing.T) {
+	author, userID, chatID, messageID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	long, short, channel := strings.Repeat("ё", 150), "первая\n строка", "Объявления"
+	icon := uuid.New()
+	for _, tc := range []struct {
+		name, title, body string
+		m                 models.NotificationMessage
+	}{
+		{"text", "test-user", "первая строка", models.NotificationMessage{Type: "text", Content: &short, AuthorID: author}},
+		{"bounded Unicode", "test-user", strings.Repeat("ё", 139) + "…", models.NotificationMessage{Type: "text", Content: &long, AuthorID: author}},
+		{"sticker", "test-user", "Стикер", models.NotificationMessage{Type: "sticker", AuthorID: author}},
+		{"unlabelled file", "test-user", "Вложение", models.NotificationMessage{Type: "attachment", AuthorID: author}},
+		{"channel", channel, "первая строка", models.NotificationMessage{Type: "text", Content: &short, ChannelName: &channel, ChannelIconID: &icon}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			uc := newTestChatUsecase(&mockChatRepo{notification: &tc.m})
+			if tc.m.ChannelName != nil {
+				uc.userClient = nil
+			}
+			got, err := uc.GetNotificationPreview(t.Context(), userID, chatID, messageID)
+			if err != nil || got.Title != tc.title || got.Body != tc.body {
+				t.Fatalf("preview = %+v, err = %v", got, err)
+			}
+			if tc.m.ChannelName != nil && (got.AvatarURL == nil || *got.AvatarURL != "/api/v1/chats/"+chatID.String()+"/avatar?v="+icon.String()) {
+				t.Fatalf("channel avatar = %v", got.AvatarURL)
+			}
+		})
+	}
+	uc := newTestChatUsecase(&mockChatRepo{err: models.ErrMessageNotFound})
+	uc.userClient = nil
+	if _, err := uc.GetNotificationPreview(t.Context(), userID, chatID, messageID); !errors.Is(err, models.ErrMessageNotFound) {
+		t.Fatalf("denied = %v", err)
+	}
 }

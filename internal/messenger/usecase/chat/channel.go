@@ -7,8 +7,8 @@ import (
 	"github.com/google/uuid"
 )
 
-func (uc *ChatUsecaseImpl) CreateChannel(ctx context.Context, userID uuid.UUID, name string, description *string, public bool) (*models.ChatDetail, error) {
-	return uc.repo.CreateChannel(ctx, userID, name, description, public)
+func (uc *ChatUsecaseImpl) CreateChannel(ctx context.Context, userID uuid.UUID, name string, description *string, public, commentsEnabled bool) (*models.ChatDetail, error) {
+	return uc.repo.CreateChannel(ctx, userID, name, description, public, commentsEnabled)
 }
 
 func (uc *ChatUsecaseImpl) AdvanceChannelRead(ctx context.Context, userID, chatID, messageID uuid.UUID) (bool, error) {

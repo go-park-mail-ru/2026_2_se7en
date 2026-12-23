@@ -2,6 +2,7 @@ package chat
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -12,6 +13,33 @@ import (
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/models"
 	"github.com/google/uuid"
 )
+
+//easyjson:json
+type notificationPreviewResponse struct {
+	Title     string  `json:"title"`
+	Body      string  `json:"body"`
+	AvatarURL *string `json:"avatar_url,omitempty"`
+}
+
+func (d *ChatDeliveryHttpImpl) HandleNotificationPreview(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	userID, ok := middleware.UserIDFromContext(r.Context())
+	if !ok {
+		httperrors.WriteError(w, httperrors.NewUnauthorized("Authorization required"))
+		return
+	}
+	chatID, messageID, invalidField := messagePathIDs(r)
+	if invalidField != "" {
+		httperrors.WriteError(w, httperrors.NewBadRequest("Invalid id", []httperrors.ErrorDetail{{Field: invalidField, Reason: "id must be a valid UUID"}}))
+		return
+	}
+	preview, err := d.chatUsecase.GetNotificationPreview(r.Context(), userID, chatID, messageID)
+	if err != nil {
+		httperrors.WriteError(w, mapChatError(err))
+		return
+	}
+	httpjson.WriteJSON(w, http.StatusOK, notificationPreviewResponse{Title: preview.Title, Body: preview.Body, AvatarURL: preview.AvatarURL})
+}
 
 // HandleGetListMessages godoc
 // @Summary      Сообщения чата
@@ -30,6 +58,70 @@ import (
 // @Router       /chats/{id}/messages [get]
 func (d *ChatDeliveryHttpImpl) HandleGetListMessages(w http.ResponseWriter, r *http.Request) {
 	d.handleMessagePage(w, r, false)
+}
+
+func (d *ChatDeliveryHttpImpl) HandleGetMessageComments(w http.ResponseWriter, r *http.Request) {
+	userID, ok := middleware.UserIDFromContext(r.Context())
+	if !ok {
+		httperrors.WriteError(w, httperrors.NewUnauthorized("Authorization required"))
+		return
+	}
+	chatID, postID, invalidField := messagePathIDs(r)
+	if invalidField != "" {
+		httperrors.WriteError(w, httperrors.NewBadRequest("Invalid id", []httperrors.ErrorDetail{{Field: invalidField, Reason: "id must be a valid UUID"}}))
+		return
+	}
+	limit := 50
+	if rawLimit := r.URL.Query().Get("limit"); rawLimit != "" {
+		parsed, err := strconv.Atoi(rawLimit)
+		if err != nil || parsed < 1 || parsed > 100 {
+			httperrors.WriteError(w, httperrors.NewBadRequest("Invalid limit", nil))
+			return
+		}
+		limit = parsed
+	}
+	var before *uuid.UUID
+	if rawBefore := r.URL.Query().Get("before"); rawBefore != "" {
+		id, err := uuid.Parse(rawBefore)
+		if err != nil || id == uuid.Nil {
+			httperrors.WriteError(w, httperrors.NewBadRequest("Invalid before", nil))
+			return
+		}
+		before = &id
+	}
+	items, err := d.chatUsecase.GetMessageComments(r.Context(), userID, chatID, postID, limit+1, before)
+	if err != nil {
+		httperrors.WriteError(w, mapChatError(err))
+		return
+	}
+	hasMore := len(items) > limit
+	if hasMore {
+		items = items[:limit]
+	}
+	response := MessagesToResponse(items)
+	response.HasMore = hasMore
+	if len(items) > 0 {
+		members, membersErr := d.chatUsecase.GetListMembers(r.Context(), userID, chatID)
+		if membersErr != nil {
+			d.log.WarnContext(r.Context(), "could not load channel comment authors", logger.Error(membersErr))
+		} else {
+			profiles := make(map[uuid.UUID]*models.MemberProfile, len(members))
+			for i := range members {
+				profiles[members[i].UserID] = members[i].Profile
+			}
+			for i := range response.Items {
+				profile := profiles[response.Items[i].UserID]
+				if profile == nil {
+					continue
+				}
+				response.Items[i].Author = &MessageAuthorResponse{
+					UserID: profile.UserID, Nickname: profile.Nickname, FirstName: profile.FirstName,
+					LastName: profile.LastName, IconURL: profile.AvatarURL,
+				}
+			}
+		}
+	}
+	httpjson.WriteJSON(w, http.StatusOK, response)
 }
 
 func (d *ChatDeliveryHttpImpl) HandleSearchMessages(w http.ResponseWriter, r *http.Request) {
@@ -110,6 +202,27 @@ func (d *ChatDeliveryHttpImpl) handleMessagePage(w http.ResponseWriter, r *http.
 		return
 	}
 
+	if window, present := q["context"]; present {
+		if len(window) != 1 || (window[0] != "true" && window[0] != "false") {
+			httperrors.WriteError(w, httperrors.NewBadRequest("Invalid context flag", nil))
+			return
+		}
+		if window[0] == "true" {
+			if !fromUnread || global || q.Has("after") || q.Has("before") || search != "" {
+				httperrors.WriteError(w, httperrors.NewBadRequest("Context requires an initial unread window", nil))
+				return
+			}
+			page, err := d.chatUsecase.GetInitialMessageWindow(r.Context(), userID, *chatID, limit)
+			if err != nil {
+				httperrors.WriteError(w, mapChatError(err))
+				return
+			}
+			response := MessagesToResponse(page.Items)
+			response.FirstUnreadID = page.FirstUnreadID
+			httpjson.WriteJSON(w, http.StatusOK, InitialWindowResponse{ListMessagesResponse: response, ContextIncluded: true, HasMoreOlder: page.HasMoreOlder, HasMoreNewer: page.HasMoreNewer})
+			return
+		}
+	}
 	var items []models.Message
 	switch {
 	case forward:
@@ -185,12 +298,29 @@ func (d *ChatDeliveryHttpImpl) HandleCreateMessage(w http.ResponseWriter, r *htt
 		return httperrors.NewBadRequest("Invalid id", []httperrors.ErrorDetail{{Field: "id", Reason: "id must be a valid UUID"}})
 	}
 
-	result, usecaseErr := d.chatUsecase.CreateMessage(r.Context(), userID, chatID, req.ReplyToMessageID, req.StickerID, req.Content, req.Type)
-	if usecaseErr != nil {
-		return mapChatError(usecaseErr)
+	var result *models.Message
+	var usecaseErr error
+	created := true
+	if req.Type == "attachment" {
+		result, created, usecaseErr = d.attachments.CreateAttachmentMessage(r.Context(), userID, chatID, models.AttachmentSubmission{
+			ClientID: req.ClientMessageID, Uploads: req.UploadIDs, Content: req.Content, ReplyID: req.ReplyToMessageID,
+		})
+		if usecaseErr != nil {
+			attachmentError(w, usecaseErr)
+			return nil
+		}
+	} else {
+		result, usecaseErr = d.chatUsecase.CreateMessage(r.Context(), userID, chatID, req.ReplyToMessageID, req.StickerID, req.Content, req.Type)
+		if usecaseErr != nil {
+			return mapChatError(usecaseErr)
+		}
 	}
 
 	response := MessageToResponse(*result)
+	if !created {
+		httpjson.WriteJSON(w, http.StatusCreated, response)
+		return nil
+	}
 	broadcastResponse := response
 	if response.ReplyTo != nil {
 		broadcastResponse.ReplyTo = &MessageReplyResponse{ID: response.ReplyTo.ID}
@@ -199,7 +329,7 @@ func (d *ChatDeliveryHttpImpl) HandleCreateMessage(w http.ResponseWriter, r *htt
 		Type:    models.EventMessageCreated,
 		Payload: broadcastResponse,
 	})
-	d.broadcastChatActivity(r.Context(), chatID)
+	d.broadcastNewMessageActivity(r.Context(), chatID, response.ID, userID)
 
 	httpjson.WriteJSON(w, http.StatusCreated, response)
 	return nil
@@ -232,7 +362,14 @@ func (d *ChatDeliveryHttpImpl) HandleUpdateMessage(w http.ResponseWriter, r *htt
 		return httperrors.NewBadRequest("Invalid id", []httperrors.ErrorDetail{{Field: invalidField, Reason: "id must be a valid UUID"}})
 	}
 
-	message, changed, err := d.chatUsecase.UpdateMessage(r.Context(), userID, chatID, messageID, req.Content)
+	var message *models.Message
+	var changed bool
+	var err error
+	if req.AttachmentCaption {
+		message, changed, err = d.attachments.UpdateMessage(r.Context(), userID, chatID, messageID, strings.TrimSpace(req.Content))
+	} else {
+		message, changed, err = d.chatUsecase.UpdateMessage(r.Context(), userID, chatID, messageID, req.Content)
+	}
 	if err != nil {
 		return mapChatError(err)
 	}

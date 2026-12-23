@@ -23,7 +23,7 @@ func NewUsersRepository(pool postgres.DBPool, baseLog *slog.Logger) *UsersReposi
 	}
 }
 
-func (r *UsersRepositoryImpl) GetUsersList(ctx context.Context, requesterID uuid.UUID, limit int, offset int, nickname string) ([]models.UserSearchResult, error) {
+func (r *UsersRepositoryImpl) GetUsersList(ctx context.Context, requesterID uuid.UUID, limit int, offset int, search string) ([]models.UserSearchResult, error) {
 	r.log.DebugContext(ctx, "database operation", logger.KeyOperation, "GetUsersList", slog.Any(logger.KeyTargetID, requesterID))
 
 	const query = `
@@ -49,12 +49,15 @@ func (r *UsersRepositoryImpl) GetUsersList(ctx context.Context, requesterID uuid
 			ON u.id = p.user_id
 			AND u.deleted_at IS NULL
 		WHERE p.user_id <> $1
-			AND p.nickname ILIKE '%' || $4 || '%'
+			AND (
+				p.nickname ILIKE '%' || $4 || '%'
+				OR concat_ws(' ', p.first_name, p.last_name) ILIKE '%' || $4 || '%'
+			)
 		ORDER BY p.nickname ASC, p.user_id ASC
 		LIMIT $2 OFFSET $3
 	`
 
-	rows, err := r.pool.Query(ctx, query, requesterID, limit, offset, nickname)
+	rows, err := r.pool.Query(ctx, query, requesterID, limit, offset, search)
 	if err != nil {
 		r.log.ErrorContext(ctx, "GetUsersList failed", logger.Error(err))
 		return nil, apperrors.WrapDatabase(err)

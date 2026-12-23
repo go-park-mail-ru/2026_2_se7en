@@ -12,6 +12,7 @@ import (
 	"syscall"
 
 	"github.com/go-park-mail-ru/2026_2_se7en/config"
+	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/grpc/transport"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/observability/logger"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/postgres"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/media/router"
@@ -43,6 +44,11 @@ func run() error {
 	}
 	slog.SetDefault(log)
 
+	grpcTransport, err := transport.Load(cfg.GRPCTLSDir)
+	if err != nil {
+		return fmt.Errorf("init gRPC transport: %w", err)
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
@@ -52,7 +58,7 @@ func run() error {
 	}
 	defer postgres.Close(db)
 
-	handler, grpcServer := router.New(db, uploadDir, log)
+	handler, grpcServer := router.New(db, uploadDir, log, grpcTransport.Server("auth.internal", "messenger.internal"))
 	grpcListener, err := net.Listen("tcp", cfg.MediaGRPCAddr)
 	if err != nil {
 		return fmt.Errorf("listen media grpc: %w", err)

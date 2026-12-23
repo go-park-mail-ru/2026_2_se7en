@@ -1,0 +1,75 @@
+services:
+  gateway:
+    ports: !override
+      - "${SVYAZ_INGRESS_BIND:-0.0.0.0}:80:80"
+      - "${SVYAZ_INGRESS_BIND:-0.0.0.0}:443:443"
+    environment:
+      SVYAZ_PUBLIC_HOST: "${SVYAZ_PUBLIC_HOST:?Set the public DNS hostname without a scheme or port}"
+      NGINX_ENVSUBST_FILTER: "^SVYAZ_PUBLIC_HOST$"
+    volumes: !override
+      - type: bind
+        source: ${SVYAZ_DIST_DIR:-../frontend-repo/dist}
+        target: /usr/share/nginx/html
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${SVYAZ_TLS_DIR:?Set the path to the TLS certificate directory}
+        target: /etc/nginx/tls
+        read_only: true
+        bind:
+          create_host_path: false
+      - ./deploy/nginx/production.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./deploy/nginx/api.locations.conf:/etc/nginx/svyaz/api.locations.conf:ro
+      - type: bind
+        source: "${SVYAZ_SPA_CONFIG:-../frontend-repo/deploy/nginx/spa.locations.conf}"
+        target: /etc/nginx/svyaz/spa.locations.conf
+        read_only: true
+        bind:
+          create_host_path: false
+
+  auth:
+    environment:
+      ORIGINS: "https://${SVYAZ_PUBLIC_HOST:?Set the public DNS hostname}"
+      SMTP_HOST: "${SMTP_HOST:?Set the production SMTP host}"
+      SMTP_PORT: "${SMTP_PORT:-587}"
+      SMTP_TLS_MODE: "${SMTP_TLS_MODE:-starttls}"
+      SMTP_FROM: "${SMTP_FROM:?Set the production sender address}"
+
+  messenger:
+    environment:
+      ORIGINS: "https://${SVYAZ_PUBLIC_HOST:?Set the public DNS hostname}"
+
+  auth-db:
+    environment:
+      POSTGRES_PASSWORD: "${AUTH_DB_PASSWORD:?Set a production auth database password}"
+
+  messenger-db:
+    environment:
+      POSTGRES_PASSWORD: "${MESSENGER_DB_PASSWORD:?Set a production messenger database password}"
+
+  media-db:
+    environment:
+      POSTGRES_PASSWORD: "${MEDIA_DB_PASSWORD:?Set a production media database password}"
+
+  mailpit:
+    profiles: [development-mail]
+    ports: !reset []
+
+  prometheus:
+    ports: !reset []
+
+  alertmanager:
+    ports: !reset []
+
+  grafana:
+    ports: !override
+      - "127.0.0.1:3001:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_ADMIN_PASSWORD:?Set the Grafana admin password}"
+
+  node-exporter:
+    ports: !reset []
+
+  cadvisor:
+    ports: !reset []

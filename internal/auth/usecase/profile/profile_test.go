@@ -78,6 +78,10 @@ func (c *testFileClient) UploadAvatar(_ context.Context, upload *models.FileUplo
 	return c.file, c.uploadErr
 }
 
+func (c *testFileClient) GetAvatarContent(context.Context, uuid.UUID) (*models.AvatarContent, error) {
+	return nil, nil
+}
+
 func (c *testFileClient) GetFiles(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]*models.File, error) {
 	if c.getFilesErr != nil {
 		return nil, c.getFilesErr

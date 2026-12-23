@@ -27,8 +27,32 @@ const (
 	MessageDeleteScopeEveryone = "everyone"
 )
 
+type NotificationPreview struct {
+	Title     string
+	Body      string
+	AvatarURL *string
+}
+
+type NotificationMessage struct {
+	AuthorID      uuid.UUID
+	ChannelName   *string
+	ChannelIconID *uuid.UUID
+	Type          string
+	Content       *string
+}
+
+type InitialMessageWindow struct {
+	Items         []Message
+	FirstUnreadID *uuid.UUID
+	HasMoreOlder  bool
+	HasMoreNewer  bool
+}
+
 type MessagePreview struct {
+	UserID    uuid.UUID
+	IsRead    bool
 	ID        uuid.UUID
+	StickerID *uuid.UUID
 	Content   *string
 	Type      string
 	CreatedAt time.Time
@@ -53,16 +77,19 @@ type ChatListItem struct {
 	IsOnline    *bool
 	LastMessage *MessagePreview
 	UnreadCount int
+	IsMuted     bool
 	ActivityAt  time.Time
 }
 
 type ChatDetail struct {
-	IsPublic bool
-	Chat     *Chat
-	PeerID   *uuid.UUID
-	IconURL  *string
-	IsOnline *bool
-	Role     string
+	IsPublic        bool
+	CommentsEnabled bool
+	IsMuted         bool
+	Chat            *Chat
+	PeerID          *uuid.UUID
+	IconURL         *string
+	IsOnline        *bool
+	Role            string
 }
 
 type DialogStatus uint8
@@ -87,32 +114,40 @@ type MemberProfile struct {
 }
 
 type ChatMember struct {
-	UserID  uuid.UUID
-	Role    string
-	Profile *MemberProfile
+	UserID   uuid.UUID
+	Role     string
+	Profile  *MemberProfile
+	ChatType ChatType
 }
 
 type ChatMembership struct {
 	IsMember bool
 }
 
+type ChatNotificationRecipient struct {
+	UserID  uuid.UUID
+	IsMuted bool
+}
+
 type Message struct {
-	ChatName     string
-	ChatPeerID   *uuid.UUID
-	ID           uuid.UUID
-	UserID       uuid.UUID
-	ChatID       uuid.UUID
-	ReplyTo      *MessageReplyPreview
-	StickerID    *uuid.UUID
-	Content      *string
-	IsEdited     bool
-	IsRead       bool
-	Type         string
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
-	IsDeleted    bool
-	DeletedForMe bool
-	ViewsCount   int
+	Attachments   []Attachment
+	ChatName      string
+	ChatPeerID    *uuid.UUID
+	ID            uuid.UUID
+	UserID        uuid.UUID
+	ChatID        uuid.UUID
+	ReplyTo       *MessageReplyPreview
+	StickerID     *uuid.UUID
+	Content       *string
+	IsEdited      bool
+	IsRead        bool
+	Type          string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	IsDeleted     bool
+	DeletedForMe  bool
+	ViewsCount    int
+	CommentsCount int
 }
 
 type MessageViewsCount struct {
@@ -125,6 +160,7 @@ type MessageReplyPreview struct {
 	ID        uuid.UUID
 	UserID    uuid.UUID
 	Nickname  string
+	StickerID *uuid.UUID
 	Content   *string
 	IsDeleted bool
 }

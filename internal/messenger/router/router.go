@@ -1,8 +1,10 @@
 package router
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
+	"time"
 
 	grpcmiddleware "github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/grpc/middleware"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/infrastructure/http/csrf"
@@ -23,13 +25,15 @@ import (
 	"google.golang.org/grpc"
 )
 
-func New(db *postgres.DB, authConnection, mediaConnection *grpc.ClientConn, origins []string, csrfTokens *csrf.HashToken, log *slog.Logger) (http.Handler, *grpc.Server, *ws.Hub) {
+func New(db *postgres.DB, authConnection, mediaConnection *grpc.ClientConn, origins []string, csrfTokens *csrf.HashToken, log *slog.Logger, options ...grpc.ServerOption) (http.Handler, *grpc.Server, *ws.Hub) {
 	metrics := metrics.New("messenger")
 
+	repo := chatrepo.NewChatRepository(db.Pool(), log)
+	files := fileclient.NewFileClient(mediaConnection, log)
 	chatUC := chatusecase.NewChatUsecase(
-		chatrepo.NewChatRepository(db.Pool(), log),
+		repo,
 		userclient.NewUserClient(authConnection, log),
-		fileclient.NewFileClient(mediaConnection, log),
+		files,
 		log,
 	)
 	sessionClient := sessionclient.NewSessionClient(authConnection, log)
@@ -38,11 +42,13 @@ func New(db *postgres.DB, authConnection, mediaConnection *grpc.ClientConn, orig
 	authorize := func(next http.Handler) http.Handler {
 		return authmiddleware.NewAuthMiddleware(sessionClient, csrfProtection.Handler(next), log)
 	}
+	delivery := chatdelivery.NewChatDeliveryHttpImpl(chatUC, hub, log)
+	delivery.SetAttachmentServices(repo, files)
 	apiMux := http.NewServeMux()
 	messengerhttp.RegisterRoutes(apiMux, messengerhttp.RouterDependencies{
 		AuthMiddleware: authorize,
 		Logger:         log,
-		Chat:           chatdelivery.NewChatDeliveryHttpImpl(chatUC, hub, log),
+		Chat:           delivery,
 		WebSocket:      chatdelivery.NewWSHandler(hub, chatUC, origins, log),
 	})
 	rootMux := http.NewServeMux()
@@ -51,12 +57,31 @@ func New(db *postgres.DB, authConnection, mediaConnection *grpc.ClientConn, orig
 	rootMux.Handle("/metrics", metrics.Handler())
 	handler := httpmiddleware.RequestIDMiddleware(httpmiddleware.AccessLogMiddleware(
 		metrics.HTTPMiddleware(csrfProtection.CheckOrigin(rootMux)), log))
-	grpcServer := grpc.NewServer(
+	grpcServer := grpc.NewServer(append([]grpc.ServerOption{
 		grpc.ChainUnaryInterceptor(
 			grpcmiddleware.RequestIDUnaryServerInterceptor,
 			metrics.UnaryServerInterceptor(),
 		),
-	)
+	}, options...)...)
 	messengerv1.RegisterWSServiceServer(grpcServer, grpcws.NewWSDeliveryGrpcImpl(hub, log))
 	return handler, grpcServer, hub
+}
+
+func RunAttachmentCleanup(ctx context.Context, db *postgres.DB, media *grpc.ClientConn, log *slog.Logger) {
+	repo := chatrepo.NewChatRepository(db.Pool(), log)
+	files := fileclient.NewFileClient(media, log)
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			batch, cancel := context.WithTimeout(ctx, 45*time.Second)
+			if err := repo.PurgeAttachments(batch, files.RemoveAttachment); err != nil {
+				log.Warn("Attachment cleanup failed", "error", err)
+			}
+			cancel()
+		}
+	}
 }

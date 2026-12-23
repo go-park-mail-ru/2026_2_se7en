@@ -51,7 +51,7 @@ func postgresChatRepository(t *testing.T) *ChatRepositoryImpl {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	for _, filename := range []string{"001_init.sql", "008_message_views.sql"} {
+	for _, filename := range []string{"001_init.sql", "008_message_views.sql", "009_channel_comments.sql", "009_seed_stickers.sql"} {
 		migration, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "migrations", "messenger", filename))
 		if err != nil {
 			t.Fatal(err)
@@ -106,14 +106,14 @@ func TestPostgresGroupMembershipAndPermissions(t *testing.T) {
 	}
 
 	name, description := "Release planning", "Preparation and follow-up"
-	detail, err = repo.UpdateGroup(ctx, admin, id, &name, &description, true, nil)
+	detail, err = repo.UpdateGroup(ctx, admin, id, &name, &description, true, nil, nil)
 	if err != nil || detail.Chat.Name != name || detail.Chat.Description == nil || *detail.Chat.Description != description {
 		t.Fatalf("updated group = %+v, error %v", detail, err)
 	}
 	visibility := true
-	_, err = repo.UpdateGroup(ctx, owner, id, nil, nil, false, &visibility)
+	_, err = repo.UpdateGroup(ctx, owner, id, nil, nil, false, &visibility, nil)
 	requireChatError(t, err, models.ErrInvalidChatOperation)
-	_, err = repo.UpdateGroup(ctx, member, id, &name, nil, false, nil)
+	_, err = repo.UpdateGroup(ctx, member, id, &name, nil, false, nil, nil)
 	requireChatError(t, err, models.ErrChatPermissionDenied)
 
 	firstIcon, secondIcon := uuid.New(), uuid.New()
@@ -231,6 +231,37 @@ func TestPostgresDialogMessageLifecycle(t *testing.T) {
 	if err != nil || !changed {
 		t.Fatalf("delete for everyone = %v, error %v", changed, err)
 	}
+	_, changed, err = repo.DeleteMessage(ctx, bob, id, reply.ID, models.MessageDeleteScopeMe)
+	if err != nil || !changed {
+		t.Fatalf("hide last message for Bob = %v, error %v", changed, err)
+	}
+	for user, want := range map[uuid.UUID]uuid.UUID{alice: reply.ID, bob: uuid.Nil} {
+		items, err := repo.GetListUserChats(ctx, user, 10, "dialog", nil, uuid.Nil, "", nil)
+		if err != nil || len(items) != 1 {
+			t.Fatalf("chat list for %v = %+v, error %v", user, items, err)
+		}
+		var got uuid.UUID
+		if preview := items[0].LastMessage; preview != nil {
+			got = preview.ID
+		}
+		if got != want {
+			t.Fatalf("last message for %v = %v, want %v", user, got, want)
+		}
+	}
+
+	items, err = repo.GetListUserChats(ctx, alice, 10, "dialog", nil, uuid.Nil, "", nil)
+	if err != nil || len(items) != 1 || items[0].UnreadCount != 1 {
+		t.Fatalf("chat with unread reply = %+v, error %v", items, err)
+	}
+	_, changed, err = repo.DeleteMessage(ctx, alice, id, reply.ID, models.MessageDeleteScopeMe)
+	if err != nil || !changed {
+		t.Fatalf("hide unread reply for Alice = %v, error %v", changed, err)
+	}
+	items, err = repo.GetListUserChats(ctx, alice, 10, "dialog", nil, uuid.Nil, "", nil)
+	if err != nil || len(items) != 1 || items[0].LastMessage != nil || items[0].UnreadCount != 0 {
+		t.Fatalf("chat after hiding unread reply = %+v, error %v", items, err)
+	}
+
 	requireChatError(t, repo.HideDialog(ctx, bob, id), nil)
 	_, err = repo.GetChat(ctx, bob, id)
 	requireChatError(t, err, models.ErrChatNotFound)
@@ -244,7 +275,7 @@ func TestPostgresPublicChannelAndReadPosition(t *testing.T) {
 	repo := postgresChatRepository(t)
 	ctx := t.Context()
 	owner, subscriber, stranger := uuid.New(), uuid.New(), uuid.New()
-	channel, err := repo.CreateChannel(ctx, owner, "Announcements", nil, true)
+	channel, err := repo.CreateChannel(ctx, owner, "Announcements", nil, true, true)
 	if err != nil || !channel.IsPublic || channel.Chat.Type != "channel" {
 		t.Fatalf("created channel = %+v, error %v", channel, err)
 	}
@@ -268,8 +299,27 @@ func TestPostgresPublicChannelAndReadPosition(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = repo.CreateMessage(ctx, owner, id, &post.ID, nil, &body, "text")
-	requireChatError(t, err, models.ErrInvalidChatOperation)
+	comment, err := repo.CreateMessage(ctx, subscriber, id, &post.ID, nil, &body, "text")
+	if err != nil || comment.ReplyTo == nil || comment.ReplyTo.ID != post.ID {
+		t.Fatalf("channel comment = %+v, error %v", comment, err)
+	}
+	_, err = repo.CreateMessage(ctx, subscriber, id, &comment.ID, nil, &body, "text")
+	requireChatError(t, err, models.ErrMessageNotFound)
+	posts, err := repo.GetListMessages(ctx, subscriber, id, 10, nil)
+	if err != nil || len(posts) != 1 || posts[0].ID != post.ID || posts[0].CommentsCount != 1 {
+		t.Fatalf("channel post list = %+v, error %v", posts, err)
+	}
+	comments, err := repo.GetMessageComments(ctx, subscriber, id, post.ID, 10, nil)
+	if err != nil || len(comments) != 1 || comments[0].ID != comment.ID {
+		t.Fatalf("channel comments = %+v, error %v", comments, err)
+	}
+	commentsEnabled := false
+	detail, err = repo.UpdateGroup(ctx, owner, id, nil, nil, false, nil, &commentsEnabled)
+	if err != nil || detail.CommentsEnabled {
+		t.Fatalf("disable channel comments = %+v, error %v", detail, err)
+	}
+	_, err = repo.CreateMessage(ctx, subscriber, id, &post.ID, nil, &body, "text")
+	requireChatError(t, err, models.ErrChatPermissionDenied)
 
 	changed, err := repo.AdvanceChannelRead(ctx, subscriber, id, post.ID)
 	if err != nil || !changed {
@@ -282,8 +332,8 @@ func TestPostgresPublicChannelAndReadPosition(t *testing.T) {
 	_, err = repo.AdvanceChannelRead(ctx, subscriber, id, uuid.New())
 	requireChatError(t, err, models.ErrMessageNotFound)
 
-	views, err := repo.RecordMessageViews(ctx, subscriber, id, []uuid.UUID{post.ID, post.ID})
-	if err != nil || len(views) != 1 || views[0].MessageID != post.ID || !views[0].Changed {
+	views, err := repo.RecordMessageViews(ctx, subscriber, id, []uuid.UUID{post.ID, post.ID, comment.ID})
+	if err != nil || len(views) != 1 || views[0].MessageID != post.ID || !views[0].Changed || views[0].ViewsCount != 1 {
 		t.Fatalf("first view = %+v, error %v", views, err)
 	}
 	views, err = repo.RecordMessageViews(ctx, subscriber, id, []uuid.UUID{post.ID})
@@ -291,12 +341,12 @@ func TestPostgresPublicChannelAndReadPosition(t *testing.T) {
 		t.Fatalf("repeated view = %+v, error %v", views, err)
 	}
 	messages, err := repo.GetListMessages(ctx, stranger, id, 10, nil)
-	if err != nil || len(messages) != 1 || messages[0].ViewsCount != 1 {
+	if err != nil || len(messages) != 1 || messages[0].ViewsCount != 1 || messages[0].CommentsCount != 1 {
 		t.Fatalf("public channel messages = %+v, error %v", messages, err)
 	}
 
 	private := false
-	detail, err = repo.UpdateGroup(ctx, owner, id, nil, nil, false, &private)
+	detail, err = repo.UpdateGroup(ctx, owner, id, nil, nil, false, &private, nil)
 	if err != nil || detail.IsPublic {
 		t.Fatalf("private channel = %+v, error %v", detail, err)
 	}
@@ -304,4 +354,98 @@ func TestPostgresPublicChannelAndReadPosition(t *testing.T) {
 	requireChatError(t, err, models.ErrChatNotFound)
 	_, err = repo.SubscribeChannel(ctx, stranger, id)
 	requireChatError(t, err, models.ErrChatNotFound)
+}
+
+func TestPostgresConcurrentChannelViews(t *testing.T) {
+	repo := postgresChatRepository(t)
+	ctx := t.Context()
+	owner := uuid.New()
+	channel, err := repo.CreateChannel(ctx, owner, "News", nil, true, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := "Post"
+	post, err := repo.CreateMessage(ctx, owner, channel.Chat.ID, nil, nil, &body, "text")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const viewers = 8
+	type result struct {
+		views []models.MessageViewsCount
+		err   error
+	}
+	start := make(chan struct{})
+	results := make(chan result, viewers*2)
+	for range viewers {
+		user := uuid.New()
+		for range 2 {
+			go func() {
+				<-start
+				views, err := repo.RecordMessageViews(ctx, user, channel.Chat.ID, []uuid.UUID{post.ID})
+				results <- result{views, err}
+			}()
+		}
+	}
+	close(start)
+	counts := make(map[int]bool)
+	for range viewers * 2 {
+		res := <-results
+		if res.err != nil || len(res.views) != 1 {
+			t.Errorf("concurrent view = %+v, error %v", res.views, res.err)
+			continue
+		}
+		v := res.views[0]
+		if v.MessageID != post.ID || v.ViewsCount < 1 || v.ViewsCount > viewers {
+			t.Errorf("unexpected view: %+v", v)
+		}
+		if v.Changed {
+			if counts[v.ViewsCount] {
+				t.Errorf("duplicate update for count %d", v.ViewsCount)
+			}
+			counts[v.ViewsCount] = true
+		}
+	}
+	if len(counts) != viewers {
+		t.Errorf("got %d distinct updates, want %d", len(counts), viewers)
+	}
+	views, err := repo.RecordMessageViews(ctx, owner, channel.Chat.ID, []uuid.UUID{post.ID})
+	if err != nil || len(views) != 1 || views[0].Changed || views[0].ViewsCount != viewers {
+		t.Fatalf("author view = %+v, error %v", views, err)
+	}
+}
+
+func TestPostgresNotificationPreviewVisibility(t *testing.T) {
+	repo, ctx := postgresChatRepository(t), t.Context()
+	sender, recipient, guest := uuid.New(), uuid.New(), uuid.New()
+	channel, err := repo.CreateChannel(ctx, sender, "Объявления", nil, true, true)
+	requireChatError(t, err, nil)
+	id := channel.Chat.ID
+	_, err = repo.SubscribeChannel(ctx, recipient, id)
+	requireChatError(t, err, nil)
+	text := "Новое объявление"
+	post, err := repo.CreateMessage(ctx, sender, id, nil, nil, &text, "text")
+	requireChatError(t, err, nil)
+	fetch := func(user, chat, message uuid.UUID, want error) *models.NotificationMessage {
+		t.Helper()
+		value, err := repo.GetNotificationMessage(ctx, user, chat, message)
+		requireChatError(t, err, want)
+		return value
+	}
+	preview := fetch(recipient, id, post.ID, nil)
+	if preview.ChannelName == nil || *preview.ChannelName != "Объявления" || preview.Content == nil || *preview.Content != text {
+		t.Fatalf("post = %+v", preview)
+	}
+	fetch(guest, id, post.ID, models.ErrMessageNotFound)
+	fetch(sender, id, post.ID, models.ErrMessageNotFound)
+	fetch(recipient, uuid.New(), post.ID, models.ErrMessageNotFound)
+	requireChatError(t, repo.SetChatMuted(ctx, recipient, id, true), nil)
+	fetch(recipient, id, post.ID, models.ErrMessageNotFound)
+	requireChatError(t, repo.SetChatMuted(ctx, recipient, id, false), nil)
+	comment, err := repo.CreateMessage(ctx, recipient, id, &post.ID, nil, &text, "text")
+	requireChatError(t, err, nil)
+	fetch(sender, id, comment.ID, models.ErrMessageNotFound)
+	_, _, err = repo.DeleteMessage(ctx, recipient, id, post.ID, models.MessageDeleteScopeMe)
+	requireChatError(t, err, nil)
+	fetch(recipient, id, post.ID, models.ErrMessageNotFound)
 }

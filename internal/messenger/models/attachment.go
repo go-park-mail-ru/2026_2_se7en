@@ -23,7 +23,7 @@ type Attachment struct {
 
 func (a *Attachment) SetURLs(chatID uuid.UUID) {
 	a.URL = fmt.Sprintf("/api/v1/chats/%s/attachments/%s", chatID, a.ID)
-	if a.Kind != "document" {
+	if a.Kind == "image" || a.Kind == "video" {
 		a.PreviewURL = a.URL + "/preview"
 	}
 }

@@ -105,7 +105,7 @@ func attachUploads(ctx context.Context, tx pgx.Tx, user, chat, message uuid.UUID
 			return nil, err
 		}
 		total += data.SizeBytes
-		if total > 150<<20 || (data.Kind == "document" && len(request.Uploads) != 1) {
+		if total > 150<<20 || ((data.Kind == "document" || data.Kind == "voice") && len(request.Uploads) != 1) {
 			return nil, models.ErrInvalidChatOperation
 		}
 		if _, err = tx.Exec(ctx, "insert into attachment(id,file_id,message_id,position,metadata) values ($1,$1,$2,$3,$4)", id, message, position, raw); err != nil {
@@ -152,6 +152,13 @@ func (r *ChatRepositoryImpl) loadAttachments(ctx context.Context, messages []mod
 	return apperrors.WrapDatabase(rows.Err())
 }
 
+func voiceSummary(alias string) string {
+	return `case when ` + alias + `.type='attachment' and exists (
+  select 1 from attachment a where a.message_id=` + alias + `.id
+  and a.deleted_at is null and a.metadata->>'kind'='voice'
+ ) then 'Голосовое сообщение' else ` + alias + `.content end`
+}
+
 // The caller supplies one of the fixed aliases in the message queries.
 func attachmentSummary(alias string) string {
 	return `coalesce(nullif(` + alias + `.content,''),case when ` + alias + `.type='attachment' then
@@ -159,6 +166,7 @@ func attachmentSummary(alias string) string {
   when count(*)>1 then 'Альбом · '||count(*)|| case when count(*) between 2 and 4 then ' файла' else ' файлов' end
   when max(a.metadata->>'kind')='image' then 'Фото'
   when max(a.metadata->>'kind')='video' then 'Видео'
+  when max(a.metadata->>'kind')='voice' then 'Голосовое сообщение'
   else coalesce(max(a.metadata->>'name'),'Вложение') end
   from attachment a where a.message_id=` + alias + `.id and a.deleted_at is null and a.metadata is not null)
  end)`
@@ -199,6 +207,7 @@ func (r *ChatRepositoryImpl) ListVisibleAttachments(ctx context.Context, user, c
 		return nil, err
 	}
 	rows, err := r.pool.Query(ctx, `select a.metadata `+visibleAttachments+`
+ and a.metadata->>'kind' in ('document','image','video')
  and ((a.metadata->>'kind'='document')=$3)
  and ($4::uuid is null or (m.created_at,m.id,-a.position) < (
  select cm.created_at,cm.id,-ca.position from attachment ca join message cm on cm.id=ca.message_id

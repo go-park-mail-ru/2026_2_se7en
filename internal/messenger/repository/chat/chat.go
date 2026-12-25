@@ -203,7 +203,7 @@ var sqlListUserChats = `
  m.user_id,
  case when c.type = 'channel' then coalesce((m.created_at, m.id) <= (member.channel_read_at, member.channel_read_id), false) else m.is_read end as is_read,
 				m.sticker_id,
-				m.content,
+				` + voiceSummary("m") + ` as content,
 				m.type,
 				m.created_at
 			from message m

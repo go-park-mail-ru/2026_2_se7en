@@ -23,7 +23,7 @@ alter table file
 create table if not exists attachment_file (
     id uuid primary key,
     original_name text not null,
-    kind text not null check (kind in ('image', 'video', 'document')),
+    kind text not null check (kind in ('image', 'video', 'document', 'voice')),
     mime_type text not null,
     size_bytes bigint not null check (size_bytes > 0),
     preview_size bigint not null default 0,

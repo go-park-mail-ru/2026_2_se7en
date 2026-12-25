@@ -65,6 +65,10 @@ func (d *FileDeliveryGrpcImpl) UploadAttachment(stream pb.FileService_UploadAtta
 	defer os.Remove(file.Name())
 	defer file.Close()
 	var size int64
+	maxSize := int64(maxVideo)
+	if isVoiceFile(header.GetName()) {
+		maxSize = maxVoiceSize
+	}
 	for {
 		chunk, err := stream.Recv()
 		if errors.Is(err, io.EOF) {
@@ -74,7 +78,7 @@ func (d *FileDeliveryGrpcImpl) UploadAttachment(stream pb.FileService_UploadAtta
 			return err
 		}
 		size += int64(len(chunk.GetData()))
-		if size > maxVideo {
+		if size > maxSize {
 			return status.Error(codes.ResourceExhausted, "File too large")
 		}
 		if _, err = file.Write(chunk.GetData()); err != nil {
@@ -85,7 +89,7 @@ func (d *FileDeliveryGrpcImpl) UploadAttachment(stream pb.FileService_UploadAtta
 	if err != nil {
 		return err
 	}
-	if metadata.Kind != "document" {
+	if metadata.Kind == "image" || metadata.Kind == "video" {
 		preview := file.Name() + ".jpg"
 		defer os.Remove(preview)
 		ctx, cancel := context.WithTimeout(stream.Context(), 20*time.Second)
@@ -136,6 +140,8 @@ func inspectAttachment(ctx context.Context, file *os.File, name string, size int
 	images := map[string]string{".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
 	videos := map[string]string{".mp4": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm"}
 	switch {
+	case isVoiceFile(name):
+		return inspectVoice(ctx, file, ext, sample, size)
 	case images[ext] != "":
 		if detected != images[ext] {
 			return nil, invalid

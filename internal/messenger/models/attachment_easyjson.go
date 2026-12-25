@@ -8,6 +8,7 @@ import (
 	easyjson "github.com/mailru/easyjson"
 	jlexer "github.com/mailru/easyjson/jlexer"
 	jwriter "github.com/mailru/easyjson/jwriter"
+	time "time"
 )
 
 // suppress unused package warning
@@ -319,6 +320,38 @@ func easyjson76362c5bDecodeGithubComGoParkMailRu20262Se7enInternalMessengerModel
 			} else {
 				out.PreviewURL = string(in.String())
 			}
+		case "message_id":
+			if in.IsNull() {
+				in.Skip()
+				out.MessageID = nil
+			} else {
+				if out.MessageID == nil {
+					out.MessageID = new(uuid.UUID)
+				}
+				if in.IsNull() {
+					in.Skip()
+				} else {
+					if data := in.UnsafeBytes(); in.Ok() {
+						in.AddError((*out.MessageID).UnmarshalText(data))
+					}
+				}
+			}
+		case "created_at":
+			if in.IsNull() {
+				in.Skip()
+				out.CreatedAt = nil
+			} else {
+				if out.CreatedAt == nil {
+					out.CreatedAt = new(time.Time)
+				}
+				if in.IsNull() {
+					in.Skip()
+				} else {
+					if data := in.Raw(); in.Ok() {
+						in.AddError((*out.CreatedAt).UnmarshalJSON(data))
+					}
+				}
+			}
 		default:
 			in.SkipRecursive()
 		}
@@ -382,6 +415,16 @@ func easyjson76362c5bEncodeGithubComGoParkMailRu20262Se7enInternalMessengerModel
 		const prefix string = ",\"preview_url\":"
 		out.RawString(prefix)
 		out.String(string(in.PreviewURL))
+	}
+	if in.MessageID != nil {
+		const prefix string = ",\"message_id\":"
+		out.RawString(prefix)
+		out.RawText((*in.MessageID).MarshalText())
+	}
+	if in.CreatedAt != nil {
+		const prefix string = ",\"created_at\":"
+		out.RawString(prefix)
+		out.Raw((*in.CreatedAt).MarshalJSON())
 	}
 	out.RawByte('}')
 }

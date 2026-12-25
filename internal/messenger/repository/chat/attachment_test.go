@@ -48,7 +48,7 @@ func TestPostgresAttachmentLifecycle(t *testing.T) {
 	if err != nil || len(history) != 1 || len(history[0].Attachments) != 1 {
 		t.Fatalf("history: %+v %v", history, err)
 	}
-	gallery, err := repo.ListVisibleAttachments(ctx, peer, chatID, false, nil, 30)
+	gallery, err := repo.ListVisibleAttachments(ctx, peer, chatID, "media", nil, 30)
 	if err != nil || len(gallery) != 1 || gallery[0].ID != file.ID {
 		t.Fatalf("gallery: %+v %v", gallery, err)
 	}

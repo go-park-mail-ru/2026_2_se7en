@@ -121,6 +121,7 @@ services:
     environment:
       ADDR: ":8080"
       MEDIA_GRPC_ADDR: ":9090"
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
       DATABASE_URL: "postgres://media:${MEDIA_DB_PASSWORD:-dev-media}@media-db:5432/media?sslmode=disable"
       GRPC_TLS_DIR: /run/se7en/grpc-tls
     volumes:

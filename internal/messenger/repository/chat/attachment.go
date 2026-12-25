@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/mailru/easyjson"
+	"time"
 
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/apperrors"
 	"github.com/go-park-mail-ru/2026_2_se7en/internal/messenger/models"
@@ -202,17 +203,20 @@ func (r *ChatRepositoryImpl) GetVisibleAttachment(ctx context.Context, user, cha
 	return a, nil
 }
 
-func (r *ChatRepositoryImpl) ListVisibleAttachments(ctx context.Context, user, chat uuid.UUID, documents bool, cursor *uuid.UUID, limit int) ([]models.Attachment, error) {
+func (r *ChatRepositoryImpl) ListVisibleAttachments(ctx context.Context, user, chat uuid.UUID, kind string, cursor *uuid.UUID, limit int) ([]models.Attachment, error) {
 	if _, err := r.GetChat(ctx, user, chat); err != nil {
 		return nil, err
 	}
-	rows, err := r.pool.Query(ctx, `select a.metadata `+visibleAttachments+`
- and a.metadata->>'kind' in ('document','image','video')
- and ((a.metadata->>'kind'='document')=$3)
+	rows, err := r.pool.Query(ctx, `select a.metadata,m.id,m.created_at `+visibleAttachments+`
+ and (case $3::text
+ when 'file' then a.metadata->>'kind'='document'
+ when 'media' then a.metadata->>'kind' in ('image','video')
+ when 'voice' then a.metadata->>'kind'='voice'
+ else false end)
  and ($4::uuid is null or (m.created_at,m.id,-a.position) < (
  select cm.created_at,cm.id,-ca.position from attachment ca join message cm on cm.id=ca.message_id
  where ca.id=$4 and cm.chat_id=$2))
- order by m.created_at desc,m.id desc,a.position limit $5`, user, chat, documents, cursor, limit)
+ order by m.created_at desc,m.id desc,a.position limit $5`, user, chat, kind, cursor, limit)
 	if err != nil {
 		return nil, apperrors.WrapDatabase(err)
 	}
@@ -220,8 +224,14 @@ func (r *ChatRepositoryImpl) ListVisibleAttachments(ctx context.Context, user, c
 	items := make([]models.Attachment, 0, limit)
 	for rows.Next() {
 		var a models.Attachment
-		if err := rows.Scan(&a); err != nil {
+		var messageID uuid.UUID
+		var createdAt time.Time
+		if err := rows.Scan(&a, &messageID, &createdAt); err != nil {
 			return nil, apperrors.WrapDatabase(err)
+		}
+		if kind == "voice" {
+			a.MessageID = &messageID
+			a.CreatedAt = &createdAt
 		}
 		a.SetURLs(chat)
 		items = append(items, a)

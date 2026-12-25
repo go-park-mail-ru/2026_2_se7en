@@ -14,8 +14,8 @@ import (
 )
 
 func (r *ChatRepositoryImpl) GetNotificationMessage(ctx context.Context, userID, chatID, messageID uuid.UUID) (*models.NotificationMessage, error) {
-	const query = `
-		select m.user_id, case when c.type = 'channel' then c.name end, c.icon_id, m.type, m.content
+	query := `
+		select m.user_id, case when c.type = 'channel' then c.name end, c.icon_id, m.type, ` + voiceSummary("m") + `
 		from message m
 		join chat c on c.id = m.chat_id and c.deleted_at is null
 		join user_in_chat member on member.chat_id = c.id and member.user_id = $1
@@ -126,7 +126,7 @@ func (r *ChatRepositoryImpl) listMessages(ctx context.Context, userID uuid.UUID,
 			(m.deleted_at is null and hidden.message_id is not null),
 			coalesce(reply.id::text, ''), coalesce(reply.user_id::text, ''),
 			reply.sticker_id,
-			case when reply.deleted_at is null and hidden_reply.message_id is null then reply.content end,
+			case when reply.deleted_at is null and hidden_reply.message_id is null then ` + voiceSummary("reply") + ` end,
 			(reply.deleted_at is not null or hidden_reply.message_id is not null),
 			case when $2::uuid is null then c.name else '' end,
 			peer.user_id,
@@ -515,6 +515,18 @@ func (r *ChatRepositoryImpl) UpdateMessage(
 	}
 	if (db.Type != "text" && db.Type != "attachment") || (db.Type == "text" && strings.TrimSpace(content) == "") {
 		return nil, false, models.ErrInvalidChatOperation
+	}
+	if db.Type == "attachment" {
+		var hasVoice bool
+		if err := tx.QueryRow(ctx, `select exists (
+			select 1 from attachment where message_id = $1
+			and deleted_at is null and metadata->>'kind' = 'voice'
+		)`, messageID).Scan(&hasVoice); err != nil {
+			return nil, false, apperrors.WrapDatabase(err)
+		}
+		if hasVoice {
+			return nil, false, models.ErrInvalidChatOperation
+		}
 	}
 	if (db.Content == nil && content == "") || (db.Content != nil && *db.Content == content) {
 		if err := tx.Commit(ctx); err != nil {

@@ -30,5 +30,7 @@ create table if not exists attachment_file (
     width integer not null default 0,
     height integer not null default 0,
     duration_ms bigint not null default 0,
+    transcript text,
+    transcription_error text not null default '',
     created_at timestamptz not null default now()
 );

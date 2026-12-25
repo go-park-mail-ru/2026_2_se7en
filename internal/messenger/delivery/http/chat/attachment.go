@@ -26,6 +26,7 @@ type AttachmentFiles interface {
 	UploadAttachment(context.Context, uuid.UUID, string, io.Reader) (models.Attachment, error)
 	ReadAttachment(context.Context, uuid.UUID, bool, int64, int64, io.Writer) error
 	RemoveAttachment(context.Context, uuid.UUID) error
+	VoiceTranscription(context.Context, uuid.UUID, bool) (models.VoiceTranscription, error)
 }
 
 func (d *ChatDeliveryHttpImpl) SetAttachmentServices(repo *chatrepo.ChatRepositoryImpl, files AttachmentFiles) {
@@ -254,7 +255,7 @@ func (d *ChatDeliveryHttpImpl) HandleListAttachments(w http.ResponseWriter, r *h
 	if q.Has("limit") {
 		limit, err = strconv.Atoi(q.Get("limit"))
 	}
-	if err != nil || limit < 1 || limit > 50 || (kind != "file" && kind != "media") {
+	if err != nil || limit < 1 || limit > 50 || (kind != "file" && kind != "media" && kind != "voice") {
 		httperrors.WriteError(w, httperrors.NewBadRequest("Invalid filters", nil))
 		return
 	}
@@ -267,7 +268,7 @@ func (d *ChatDeliveryHttpImpl) HandleListAttachments(w http.ResponseWriter, r *h
 		}
 		cursor = &id
 	}
-	items, err := d.attachments.ListVisibleAttachments(r.Context(), user, chat, kind == "file", cursor, limit+1)
+	items, err := d.attachments.ListVisibleAttachments(r.Context(), user, chat, kind, cursor, limit+1)
 	if err != nil {
 		attachmentError(w, err)
 		return

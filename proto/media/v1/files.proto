@@ -9,6 +9,7 @@ import "google/protobuf/timestamp.proto";
 service FileService {
   rpc UploadAttachment(stream AttachmentChunk) returns (AttachmentMetadata);
   rpc ReadAttachment(AttachmentReadRequest) returns (stream AttachmentChunk);
+  rpc VoiceTranscription(VoiceTranscriptionRequest) returns (VoiceTranscriptionResponse);
   rpc RemoveAttachment(AttachmentReadRequest) returns (DeleteFileResponse);
   rpc UploadAvatar(UploadAvatarRequest) returns (UploadAvatarResponse);
   rpc GetAvatarContent(GetAvatarContentRequest) returns (GetAvatarContentResponse);
@@ -81,4 +82,14 @@ message AttachmentReadRequest {
   bool preview = 2;
   int64 offset = 3;
   int64 length = 4;
+}
+
+message VoiceTranscriptionRequest {
+  string id = 1;
+  bool start = 2;
+}
+
+message VoiceTranscriptionResponse {
+  string state = 1;
+  string text = 2;
 }

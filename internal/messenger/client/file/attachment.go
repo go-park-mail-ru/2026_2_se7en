@@ -67,3 +67,13 @@ func (c *FileClientImpl) RemoveAttachment(ctx context.Context, id uuid.UUID) err
 	_, err := c.client.RemoveAttachment(ctx, &pb.AttachmentReadRequest{Id: id.String()})
 	return err
 }
+
+func (c *FileClientImpl) VoiceTranscription(ctx context.Context, id uuid.UUID, start bool) (models.VoiceTranscription, error) {
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	response, err := c.client.VoiceTranscription(ctx, &pb.VoiceTranscriptionRequest{Id: id.String(), Start: start})
+	if err != nil {
+		return models.VoiceTranscription{}, err
+	}
+	return models.VoiceTranscription{State: response.GetState(), Text: response.GetText()}, nil
+}

@@ -19,11 +19,12 @@ import (
 type FileDeliveryGrpcImpl struct {
 	mediav1.UnimplementedFileServiceServer
 
-	log          *slog.Logger
-	avatar       AvatarUsecase
-	files        FileUsecase
-	attachments  string
-	attachmentDB postgres.DBPool
+	log            *slog.Logger
+	avatar         AvatarUsecase
+	files          FileUsecase
+	attachments    string
+	attachmentDB   postgres.DBPool
+	transcriptions transcriptionQueue
 }
 
 func NewFileDeliveryGrpcImpl(avatar AvatarUsecase, files FileUsecase, baseLog *slog.Logger) *FileDeliveryGrpcImpl {

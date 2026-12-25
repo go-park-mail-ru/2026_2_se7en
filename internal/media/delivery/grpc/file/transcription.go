@@ -85,9 +85,10 @@ func (d *FileDeliveryGrpcImpl) VoiceTranscription(ctx context.Context, req *pb.V
 		return &pb.VoiceTranscriptionResponse{State: transcriptionLimited}, nil
 	}
 	if !req.GetStart() {
-		if lastError == "" {
+		switch lastError {
+		case "":
 			lastError = transcriptionIdle
-		} else if lastError == transcriptionLimited {
+		case transcriptionLimited:
 			lastError = transcriptionFailed
 		}
 		return &pb.VoiceTranscriptionResponse{State: lastError}, nil
@@ -154,7 +155,7 @@ func (d *FileDeliveryGrpcImpl) runTranscriptions() {
 }
 
 func requestGroqTranscription(ctx context.Context, endpoint, key, path, mimeType string) (string, time.Duration, error) {
-	failed := errors.New("Voice transcription failed")
+	failed := errors.New("voice transcription failed")
 	if key == "" {
 		return "", 0, failed
 	}
@@ -195,19 +196,19 @@ func requestGroqTranscription(ctx context.Context, endpoint, key, path, mimeType
 	if err != nil {
 		var certError *tls.CertificateVerificationError
 		if errors.As(err, &certError) {
-			return "", 0, errors.New("Groq TLS certificate verification failed")
+			return "", 0, errors.New("groq TLS certificate verification failed")
 		}
 		if errors.Is(err, context.DeadlineExceeded) {
-			return "", 0, errors.New("Groq request timed out")
+			return "", 0, errors.New("groq request timed out")
 		}
-		return "", 0, errors.New("Groq network request failed")
+		return "", 0, errors.New("groq network request failed")
 	}
 	defer response.Body.Close()
 	if response.StatusCode == http.StatusTooManyRequests {
 		return "", groqCooldown(response.Header.Get("Retry-After")), failed
 	}
 	if response.StatusCode != http.StatusOK {
-		return "", 0, fmt.Errorf("Groq returned HTTP %d", response.StatusCode)
+		return "", 0, fmt.Errorf("groq returned HTTP %d", response.StatusCode)
 	}
 	data, err := io.ReadAll(io.LimitReader(response.Body, maxTranscriptionResponse+1))
 	if err != nil || len(data) > maxTranscriptionResponse {
